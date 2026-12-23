@@ -1,6 +1,6 @@
-# Screen mockups
+# Casa Central · Screen and PDF mockups
 
-These are the mockup sources from the design canvas, in flow order. Use them as a **layout and copy reference**, not as code to ship.
+Use screens 01–09 to understand the organizer’s tasks and the content on each screen. Follow the [iOS transition plan](../../IOS_TRANSITION.md#proposed-experience) for native iPhone and iPad layouts. Pages 10–12b show the client PDF design to preserve in Casa Central. See the [report checks](../../IOS_TRANSITION.md#report-acceptance) for export requirements.
 
 - Phone screens are 390×844 pt (item record is shown scrolled, 390×1180). PDF pages are 612×792 pt (US letter).
 - Styles are inline, so sizes, colors and spacing can be read straight from each element.

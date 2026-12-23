@@ -1,10 +1,10 @@
-# Home Inventory App — Build Handoff
+# Casa Central · Product handoff
 
-Read this file first, then look at `screens/` (layout reference) and `design-tokens.md` (visual style).
+Use the [iOS transition plan](../IOS_TRANSITION.md) for the current iPhone and iPad requirements. This handoff describes the original [screen mockups](screens/README.md), [design tokens](design-tokens.md) and client PDF layouts. Where the mockups differ from the [working prototype](../README.md#workflow), follow the transition plan.
 
 ## 1. What we're building
 
-A mobile app for a **professional home organizer**. The organizer visits client homes, photographs everything, and later sits with the client to attach receipts and details. The result is a **claim-ready PDF** the client can hand to their insurance agent after a flood, fire, earthquake or other loss.
+Casa Central is an offline inventory app for **professional home organizers**. The organizer visits client homes, photographs everything, and later sits with the client to attach receipts and details. The result is a **claim-ready PDF** the client can hand to their insurance agent after a flood, fire, earthquake or other loss.
 
 - **User:** the organizer, and only the organizer. They manage many client properties.
 - **Clients never use the app.** They only receive the PDF.
@@ -15,7 +15,7 @@ A mobile app for a **professional home organizer**. The organizer visits client 
 | Decision | Detail |
 |---|---|
 | Properties are the top level | No "Client" grouping above properties. Client info lives on the property. |
-| Offline-first, on-device only | All data, photos, receipt reading and PDF generation happen on the phone. No network calls are needed for any feature. Sync/backup is out of scope for v1. |
+| Offline-first, on-device only | Keep each property on one iPhone or iPad. Store the inventory, read receipts and generate PDFs on that device. Sync and in-app backup are out of scope for v1. |
 | Receipts are read automatically | When a receipt is scanned, extract **price, date, store** on-device (OCR) and pre-fill the fields. The organizer reviews/corrects. |
 | Client gets the PDF only | No client accounts, logins or sharing portal. |
 | No replacement cost | Do not collect or show replacement cost anywhere. The insurer handles it. Report shows purchase prices only. |
@@ -23,15 +23,17 @@ A mobile app for a **professional home organizer**. The organizer visits client 
 
 ## 3. Platform
 
-**Not decided yet — confirm with the owner before starting.** The owner has worked on both iOS and Android projects. Whatever is chosen, it must provide:
+Build Casa Central as one native SwiftUI app for iPhone and iPad. The [engineering plan](../IOS_TRANSITION.md#engineering-approach) covers storage, capture, recognition and reports.
 
-- Local database (e.g. SwiftData/Core Data/SQLite on iOS, Room/SQLite on Android, or SQLite in a cross-platform stack).
-- Photos stored as files on device, referenced from the database. Keep full resolution (serial-number labels must stay legible); generate thumbnails.
-- On-device text recognition for receipts (e.g. Apple Vision / VisionKit document scanner on iOS, ML Kit text recognition on Android — both work offline).
-- On-device PDF generation, letter size (8.5×11 in).
-- Share sheet for the PDF (AirDrop, print, Files, email when online).
+- Store inventory records locally with SwiftData.
+- Keep full-resolution photos on the device so serial numbers stay legible. Reference the files from the database and generate thumbnails.
+- Use Vision to read receipts and serial numbers offline.
+- Generate US Letter PDFs (8.5 × 11 in) on the device.
+- Use the system share sheet for AirDrop, printing, saving to Files and email when online.
 
-## 4. Data model
+## 4. Original mockup data model
+
+For the native app, follow the [current workflow rules](../IOS_TRANSITION.md#what-should-carry-over). Omit the insurance fields shown below, support single-photo drafts and require explicit review.
 
 ```
 Property
@@ -75,7 +77,7 @@ Derived values (compute, don't store): item counts, "needs details" counts, room
 
 **Room naming rule:** when adding a room of a type that already exists, auto-number it. First Bedroom is "Bedroom" (or the user can rename it, e.g. "Primary Bedroom"); the next is "Bedroom 2", then "Bedroom 3", etc. Number = existing count of that type + 1.
 
-## 5. Core workflow
+## 5. Original mockup workflow
 
 1. **Set up** — create a property (cover photo + client/insurance info), add rooms.
 2. **Capture (in the home, fast, no typing)** — in each room: add room overview photos and add items (shoot everything). No naming, no grouping. There is no separate "walkthrough" mode; the app only talks about *room overview* and *items*.
@@ -85,7 +87,7 @@ Derived values (compute, don't store): item counts, "needs details" counts, room
 
 ## 6. Screens
 
-Mockups are in `screens/` in this order. Sample names, prices and dates in them are placeholder data.
+These descriptions follow the [original mockups](screens/README.md). For native controls and navigation, use the [iPhone and iPad layouts](../IOS_TRANSITION.md#proposed-experience). All sample names, prices and dates are placeholders.
 
 ### 01 · Properties (home screen)
 - Header: "Properties", count of active clients, a **"Works offline"** badge, **New property** button.

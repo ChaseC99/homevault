@@ -1,6 +1,6 @@
-# Design tokens
+# Casa Central · Design tokens
 
-Calm, practical look: warm off-white ground, deep green accent, dark camera screens.
+The [mockups](screens/README.md) use a warm off-white background, a deep green accent and dark camera screens. Preserve the PDF styling. For the [native iPhone and iPad interface](../IOS_TRANSITION.md#proposed-experience), use system colors, typography and controls that adapt to appearance and text size.
 
 ## Color
 
@@ -31,7 +31,7 @@ All text/background pairs above meet WCAG AA (4.5:1) at the sizes used.
 - Headings: **Space Grotesk** 600 — screen titles 26–30, letter-spacing −0.02em.
 - Everything else: **Inter** — body 15–16, labels 12–13 (600), captions 11–12.
 - Money: tabular numerals.
-- On native platforms, the system font (SF Pro / Roboto) is an acceptable substitute for Inter.
+- Use system text styles with Dynamic Type in Casa Central. Keep Space Grotesk and Inter in the PDF.
 
 ## Shape & spacing
 
@@ -42,4 +42,4 @@ All text/background pairs above meet WCAG AA (4.5:1) at the sizes used.
 
 ## Icons
 
-Thin stroke line icons (1.8 stroke), e.g. SF Symbols or Lucide equivalents: house, camera, document, chevron, check, x, search, upload.
+Use SF Symbols in the native app. The screen references use thin line icons for the house, camera, document, chevron, checkmark, search and upload actions.

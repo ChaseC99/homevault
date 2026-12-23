@@ -1,8 +1,16 @@
-# Jigsaw Homevault
+# Casa Central
 
-A mobile-first, local-only PWA for a professional home organizer. The working flow is property setup → rooms → room overviews or item photography → photo labeling with item details and receipt review → US-letter PDF export.
+Casa Central helps professional home organizers photograph a home, label items and review receipts with the client. Organizers can complete the inventory and generate a PDF offline.
 
-## Run
+## Native iPhone and iPad app
+
+The [iOS transition plan](IOS_TRANSITION.md) outlines one SwiftUI app for both devices. The first pilot will test whether an organizer can photograph a room, reopen it offline and label the photos later. Each property stays on the device where it was created.
+
+## Web prototype
+
+The runnable app in this repository is the progressive web app (PWA). It keeps its existing branding, local storage and deployment address during the transition. The instructions below apply to the web prototype.
+
+### Run
 
 Node 22.13+ (Node 24 recommended).
 
@@ -18,7 +26,7 @@ For source development, use `npm run dev` (port 5173). Development mode intentio
 
 The repository includes the local OCR model, WASM engine, PDF worker, fonts, and app icons. `npm run assets` refreshes OCR/PDF assets after dependency updates. Run it before rebuilding if those packages change. Reports embed Inter and Space Grotesk under the SIL Open Font License; no runtime font downloads occur. `scripts/report-fonts.mjs` unpacks the installed Space Grotesk WOFF into TrueType for PDF embedding.
 
-## Use on a phone
+### Use on a phone
 
 1. Serve `dist/` at a **trusted HTTPS URL**, using the same path configured when building (see GitHub Pages below). Any static HTTPS host or a locally trusted HTTPS development proxy works. The app has no backend or login. A plain `http://<computer-LAN-IP>:4173` address is not sufficient for service workers and live phone-camera access.
 2. Open in Safari on iPhone, or a current Chromium browser on Android. Open **Organizer & device** and keep the app open until **Ready offline** appears there. The initial bundle is about 51 MB because it includes the English OCR model and all required reader assets.
@@ -28,9 +36,9 @@ The repository includes the local OCR model, WASM engine, PDF worker, fonts, and
 
 Settings shows the running app’s release version, build ID, and build time. **Check for updates** shows **Checking**, **Downloading**, **Update available → Restart**, **You’re up to date**, or **Check failed → Retry**. An offline or failed check does not claim the app is current. Restart saves any organizer edits first; a failed save leaves them on screen and prevents the restart. The version display changes only after loading the new app, not when its download finishes.
 
-Updates also download in the background while online, with checks on launch, when returning to the app, and through **Check offline readiness** in Settings. Offline readiness describes the currently cached version and is separate from update status. Once a full update is downloaded, **Update available → Restart** also appears on Properties and property or room pages. Restart reloads the same page with the new version and preserves saved inventory and photos; other open windows are not automatically reloaded. If you skip Restart, closing all Homevault tabs/windows still lets the update activate. Installations predating these controls need that manual close/reopen once to receive them.
+Updates also download in the background while online, with checks on launch, when returning to the app, and through **Check offline readiness** in Settings. Offline readiness describes the currently cached version and is separate from update status. Once a full update is downloaded, **Update available → Restart** also appears on Properties and property or room pages. Restart reloads the same page with the new version and preserves saved inventory and photos; other open windows are not automatically reloaded. If you skip Restart, closing all tabs and windows for the web app still lets the update activate. Installations predating these controls need that manual close/reopen once to receive them.
 
-## GitHub Pages
+### GitHub Pages
 
 The deployment workflow is `.github/workflows/deploy.yml`. For `ChaseC99/homevault`, the default site address is **https://chasec99.github.io/homevault/**.
 
@@ -58,7 +66,7 @@ After deployment, confirm **Ready offline** in **Organizer & device**, install o
 
 ## Workflow
 
-- **Properties:** create the home with client contact information, an exterior photo, and walkthrough dates. Insurance fields are omitted from both setup and editing. Add an exterior photo directly from the empty cover on the property page; change it later from Edit property. Address entry supports the browser’s saved-address autofill. Add current location saves GPS coordinates and accuracy separately from the street address, after browser permission. **Open in Maps** opens that precise saved location in Apple Maps without displaying raw coordinates. No address lookup runs in Homevault. Search by property, client, or address.
+- **Properties:** create the home with client contact information, an exterior photo, and walkthrough dates. Insurance fields are omitted from both setup and editing. Add an exterior photo directly from the empty cover on the property page; change it later from Edit property. Address entry supports the browser’s saved-address autofill. Add current location saves GPS coordinates and accuracy separately from the street address, after browser permission. **Open in Maps** opens that precise saved location in Apple Maps without displaying raw coordinates. The prototype performs no address lookup. Search by property, client, or address.
 - **Rooms:** tap preset types repeatedly for automatic numbering, or add a custom room. Pending rooms remain visible in a sticky tray with the save action. Rename rooms later. Back navigation stays at the top while scrolling throughout the app.
 - **Deletion:** the property and room **…** menus offer Delete. A confirmation names the record and explains what will be removed. Deletion removes its child records and referenced photos/receipts in one transaction, while preserving files still used elsewhere. Cancelling or a storage failure leaves the inventory intact.
 - **Room overview:** tap the **+** tile beside the overview thumbnails to photograph the room. The first overview is the room cover; open another overview and choose **Make room cover** to change it. The room page shows a cover hero, an overview card, and live item counts and documented totals. **Label** opens the unlabeled photo grid; Search the item list, then use the filter sheet for category and review status. The adjacent sort sheet offers name, per-unit price, quantity, and unreviewed-first ordering; missing prices appear last. The live item count sits beside the Items heading. Tap an item to open its editable fields directly. Use **Add Item** beside the Items heading, the bottom camera, or **Add items** in the room menu to photograph more items. Rename or delete the room through its **…** menu.
@@ -74,7 +82,7 @@ After deployment, confirm **Ready offline** in **Organizer & device**, install o
 
 ## Product decisions
 
-- PWA prototype now; native Swift implementation later. The original undecided-platform statement in `handoff/HANDOFF.md` is superseded by this decision.
+- Casa Central will use SwiftUI for iPhone and iPad. The working prototype and its tests define the [workflows to preserve](IOS_TRANSITION.md#what-should-carry-over).
 - Room overviews and item photography are separate flows. Item photos are captured first and labeled individually afterwards, with optional grouping; existing item records and photos remain compatible.
 - Properties are top-level. There are no client accounts, client grouping, shared organizers, cloud sync, backup service, or login.
 - Purchase price is **per unit**, in USD. All monetary totals use integer cents × quantity. Unknown prices are excluded and distinguished from a recorded zero. Receipt totals are never automatically multiplied again. Dividing a receipt total rounds the per-unit price to cents and says so.
@@ -97,7 +105,7 @@ The browser suite uses generated, clearly synthetic fixtures in `tests/fixtures/
 
 `tests/model.test.ts` covers domain rules, receipt parsing, and atomic storage. Browser coverage is grouped into inventory setup/navigation/deletion, photo labeling/editing, camera/OCR/PDF workflows, and offline installation/updates. Shared setup and storage helpers live in `tests/e2e/helpers.ts`. Use `npm run test:e2e -- tests/e2e/sorting.spec.ts` for a focused local run. Exact spacing/color checks and duplicate journeys are omitted; device layout and camera quality still need hands-on review.
 
-The exported sample PDF is written to `artifacts/`. Playwright saves failure screenshots/traces in `test-results/` and its HTML report in `playwright-report/`. `VALIDATION.md` records completed checks and remaining device-specific limits.
+The exported sample PDF is written to `artifacts/`. Playwright saves failure screenshots/traces in `test-results/` and its HTML report in `playwright-report/`. [The web validation log](VALIDATION.md) records completed checks and remaining device-specific limits.
 
 ## Source map
 
@@ -108,7 +116,7 @@ The exported sample PDF is written to `artifacts/`. Playwright saves failure scr
 - `src/lib/report.ts`: local PDF layout and pagination.
 - `src/components/`: capture, setup, labeling, editable items, in-app receipt previews, and report workflows.
 - `scripts/build-sw.mjs`: versioned, complete static precache with readiness verification.
-- `handoff/`: unchanged design references and original product handoff.
+- [Product handoff](handoff/HANDOFF.md), [screen and PDF references](handoff/screens/README.md) and [design tokens](handoff/design-tokens.md) for Casa Central.
 
 ## Known prototype limits
 

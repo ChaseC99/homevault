@@ -1,4 +1,6 @@
-# Prototype validation — November 26, 2026
+# Casa Central · Web prototype validation — November 26, 2026
+
+These results cover the web prototype at the paths tested. See the [iOS transition plan](IOS_TRANSITION.md#validation-and-rollout) for the separate iPhone and iPad checks.
 
 The implementation is complete for the agreed PWA prototype scope. The production preview is served at `http://127.0.0.1:4173` while the local preview process is running.
 
