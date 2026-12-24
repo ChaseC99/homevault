@@ -79,6 +79,7 @@ struct ItemEditor: View {
                     else { Text("Draft saved on this device") }
                 }
                 ItemFields(item: item, draft: $draft)
+                Attachments(item: item, draft: $draft, capture: $capture)
                 moveMenu
                 Button("Delete Item", role: .destructive) { deleting = true }
             }
