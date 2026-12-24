@@ -8,23 +8,30 @@ struct Labels: View {
     @Binding var group: Grouping?
     @State private var error: String?
     @State private var inspected: MediaAsset?
+    @State private var deleting = false
 
     var body: some View {
+        let _ = storage.revision
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 8) {
                 ForEach(Array(room.pending.enumerated()), id: \.element.id) { index, photo in
                     Button {
                         if selecting {
                             selected = selected.symmetricDifference([photo.id])
-                        } else if group == nil { label([photo.id]) }
+                        } else if group == nil {
+                            label([photo.id])
+                        }
                     } label: {
                         Thumbnail(asset: photo.asset)
                             .overlay(alignment: .topTrailing) {
                                 if selecting {
-                                    Image(systemName: selected.contains(photo.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title2).symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, Color.accentColor)
-                                        .background(.black.opacity(0.32), in: Circle()).padding(5)
+                                    Image(
+                                        systemName: selected.contains(photo.id)
+                                            ? "checkmark.circle.fill" : "circle"
+                                    )
+                                    .font(.title2).symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, Color.accentColor)
+                                    .background(.black.opacity(0.32), in: Circle()).padding(5)
                                 }
                             }
                     }
@@ -55,13 +62,27 @@ struct Labels: View {
                         }
                     }
                 }.disabled(selected.isEmpty)
+                Button("Delete Selected Photos", systemImage: "trash", role: .destructive) { deleting = true }
+                    .disabled(selected.isEmpty)
+                    .modifier(
+                        DeleteConfirmation(
+                            name: selected.count == 1 ? "Photo" : "\(selected.count) Photos", showing: $deleting
+                        ) {
+                            try storage.remove(room.pending.filter { selected.contains($0.id) })
+                            selecting = false
+                            selected.removeAll()
+                        })
             }
         } header: {
             HStack {
                 Text("Unlabeled (\(room.pending.count))")
                 Spacer()
-                Button(selecting ? "Cancel" : "Select") { selecting.toggle(); selected.removeAll() }
-                    .buttonStyle(.borderless)
+                Button(selecting ? "Cancel" : "Select") {
+                    selecting.toggle()
+                    selected.removeAll()
+                }
+                .textCase(nil)
+                .buttonStyle(.borderless)
             }
         }
         .sheet(item: $inspected) { Inspector(asset: $0) }
@@ -101,14 +122,21 @@ struct ItemList: View {
 
     private var results: [Belonging] {
         room.items.filter { item in
-            (!filter || !item.reviewed) && (search.isEmpty || [item.title, item.serial, item.category, item.brand, item.modelName, item.notes].joined(separator: " ").localizedStandardContains(search))
+            (!filter || !item.reviewed)
+                && (search.isEmpty
+                    || [item.title, item.serial, item.category, item.brand, item.modelName, item.notes].joined(
+                        separator: " "
+                    ).localizedStandardContains(search))
         }
     }
 
     var body: some View {
         Section("Items") {
             if let first = room.items.first(where: { !$0.reviewed }) {
-                Button("Review Items", systemImage: "checklist") { review = true; editor = first }
+                Button("Review Items", systemImage: "checklist") {
+                    review = true
+                    editor = first
+                }
             }
             HStack {
                 TextField("Search items", text: $search)
@@ -135,6 +163,41 @@ struct ItemList: View {
         }
         .sheet(item: $editor) { item in
             ItemEditor(item: item, next: review ? { editor = $0 } : nil).id(item.id)
+        }
+    }
+}
+
+struct LabelWorkspace: View {
+    @State private var current: Grouping
+    init(initial: Grouping) {
+        _current = State(initialValue: initial)
+    }
+    var body: some View {
+        ItemEditor(item: current.item, grouping: current, switchPhoto: { current = $0 })
+            .id(current.item.id)
+    }
+}
+
+struct LabelSidebar: View {
+    let room: Room
+    let select: (Assignment) -> Void
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 105))]) {
+                    ForEach(Array(room.pending.enumerated()), id: \.element.id) { index, photo in
+                        Button {
+                            select(photo)
+                        } label: {
+                            Thumbnail(asset: photo.asset)
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Label photo \(index + 1)")
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Unlabeled (\(room.pending.count))")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

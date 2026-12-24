@@ -1,11 +1,35 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct ContentView: View {
     var body: some View {
         TabView {
             Tab("Properties", systemImage: "house") { PropertiesView() }
             Tab("Reports", systemImage: "doc.richtext") { ReportsView() }
+        }
+        .safeAreaInset(edge: .top) { StorageWarning() }
+    }
+}
+
+struct StorageWarning: View {
+    @Environment(Storage.self) private var storage
+    @State private var lowSpace = false
+    var body: some View {
+        VStack {
+            if lowSpace {
+                Label(
+                    "Storage is low. Free up space before capturing photos or exporting.",
+                    systemImage: "externaldrive.badge.exclamationmark"
+                )
+                .foregroundStyle(.orange).font(.footnote).padding(8)
+            }
+        }
+        .task(id: storage.revision) {
+            if let bytes = try? URL.documentsDirectory.resourceValues(forKeys: [
+                .volumeAvailableCapacityForImportantUsageKey
+            ]).volumeAvailableCapacityForImportantUsage {
+                lowSpace = bytes < 500_000_000
+            }
         }
     }
 }
@@ -22,7 +46,11 @@ struct PropertiesView: View {
 
     private var home: Home? { homes.first { $0.id == propertyID } }
     private var filtered: [Home] {
-        search.isEmpty ? homes : homes.filter { [$0.name, $0.address, $0.client].joined(separator: " ").localizedStandardContains(search) }
+        search.isEmpty
+            ? homes
+            : homes.filter {
+                [$0.name, $0.address, $0.client].joined(separator: " ").localizedStandardContains(search)
+            }
     }
 
     var body: some View {
@@ -69,7 +97,9 @@ struct PropertiesView: View {
                 ContentUnavailableView {
                     Label("Properties", systemImage: "house")
                 } description: {
-                    Text(homes.isEmpty ? "Create a property to start your inventory." : "Choose a property from the sidebar.")
+                    Text(
+                        homes.isEmpty
+                            ? "Create a property to start your inventory." : "Choose a property from the sidebar.")
                 } actions: {
                     Button("Add Property", systemImage: "plus") { adding = true }.buttonStyle(.borderedProminent)
                     if !homes.isEmpty { Button("Show Properties") { columns = .all } }
@@ -78,8 +108,12 @@ struct PropertiesView: View {
         } detail: {
             if let room = home?.rooms.first(where: { $0.id == roomID }) {
                 RoomView(room: room).id(room.id)
+            } else if let home {
+                ContentUnavailableView(home.rooms.isEmpty ? "Add a room" : "Select a room", systemImage: "sofa")
             } else {
-                ContentUnavailableView("Select a room", systemImage: "sofa")
+                ContentUnavailableView(
+                    "Casa Central", systemImage: "house",
+                    description: Text("Photograph rooms, label belongings and share an inventory report."))
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -101,12 +135,16 @@ struct PropertyRow: View {
             Thumbnail(asset: home.cover, symbol: "house.fill", side: 52)
             VStack(alignment: .leading, spacing: 4) {
                 Text(home.name).font(.headline)
-                Text("\(home.rooms.count) rooms · \(home.total.usd)")
+                Text("\(home.rooms.count) \(home.rooms.count == 1 ? "room" : "rooms") · \(home.total.usd)")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if !home.items.isEmpty || home.pending != 0 {
-                    Label(home.ready ? "Reviewed" : "\(home.pending) unlabeled · \(home.items.filter { !$0.reviewed }.count) to review",
-                          systemImage: home.ready ? "checkmark.circle.fill" : "circle.dashed")
-                        .font(.caption).foregroundStyle(.tint)
+                    Label(
+                        home.ready
+                            ? "Reviewed"
+                            : "\(home.pending) unlabeled · \(home.items.filter { !$0.reviewed }.count) to review",
+                        systemImage: home.ready ? "checkmark.circle.fill" : "circle.dashed"
+                    )
+                    .font(.caption).foregroundStyle(.tint)
                 }
             }
         }
@@ -127,12 +165,15 @@ struct SettingsView: View {
                 Section("Organizer on reports") {
                     TextField("Name", text: $organizer)
                     TextField("Business", text: $business)
-                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(
+                        .never)
                     TextField("Phone", text: $phone).keyboardType(.phonePad)
                 }
                 Section("On this device") {
                     Label("Properties don’t sync between devices.", systemImage: "internaldrive")
-                    if let bytes = try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage {
+                    if let bytes = try? URL.documentsDirectory.resourceValues(forKeys: [
+                        .volumeAvailableCapacityForImportantUsageKey
+                    ]).volumeAvailableCapacityForImportantUsage {
                         LabeledContent("Available", value: bytes.formatted(.byteCount(style: .file)))
                     }
                     LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")

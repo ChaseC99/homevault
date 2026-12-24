@@ -1,7 +1,7 @@
-import SwiftData
-import SwiftUI
 import ImageIO
 import PDFKit
+import SwiftData
+import SwiftUI
 
 struct InventoryError: LocalizedError {
     let message: String
@@ -26,12 +26,13 @@ struct Original: Sendable {
             return
         }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetStatus(source) == .statusComplete,
-              let uti = CGImageSourceGetType(source),
-              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = info[kCGImagePropertyPixelWidth] as? Int, w > 0,
-              let h = info[kCGImagePropertyPixelHeight] as? Int, h > 0,
-              Self.thumbnail(data, size: 64) != nil else {
+            CGImageSourceGetStatus(source) == .statusComplete,
+            let uti = CGImageSourceGetType(source),
+            let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let w = info[kCGImagePropertyPixelWidth] as? Int, w > 0,
+            let h = info[kCGImagePropertyPixelHeight] as? Int, h > 0,
+            Self.thumbnail(data, size: 64) != nil
+        else {
             throw InventoryError("Unable to read this file. Choose an intact image or an unlocked receipt PDF.")
         }
         let rotated = (info[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
@@ -46,7 +47,7 @@ struct Original: Sendable {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: size,
-            kCGImageSourceShouldCacheImmediately: true
+            kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
@@ -58,7 +59,7 @@ struct Original: Sendable {
     let context: ModelContext
     private(set) var revision = 0
     #if DEBUG
-    var failNextSave = false
+        var failNextSave = false
     #endif
 
     init(_ container: ModelContainer) throws {
@@ -70,36 +71,105 @@ struct Original: Sendable {
 
     @discardableResult func write<T>(_ change: () throws -> T) throws -> T {
         do {
-            let value = try change()
+            let result = try change()
             #if DEBUG
-            if failNextSave {
-                failNextSave = false
-                throw InventoryError("Test write failed.")
-            }
+                if failNextSave {
+                    failNextSave = false
+                    throw InventoryError("Test write failed.")
+                }
             #endif
             try context.save()
             revision += 1
-            return value
+            return result
         } catch {
+            if #unavailable(iOS 26) { restoreLoadedValues() }
             context.rollback()
             throw error
         }
     }
 
-    @discardableResult func save(_ original: Original, room: Room, role: Role, item: Belonging? = nil) throws -> Assignment {
+    // On iOS 18 rollback removes the pending change set, but loaded objects may still
+    // expose the rejected values and inverse relationships. Refresh only affected
+    // records from a clean reader before rolling back. Never save the repair.
+    private func restoreLoadedValues() {
+        let reader = ModelContext(container)
+        let inserted = context.insertedModelsArray
+        let newIDs = Set(inserted.map(\.persistentModelID))
+        let changed = context.changedModelsArray.filter { !newIDs.contains($0.persistentModelID) }
+        func local<T: PersistentModel>(_ other: T?) -> T? {
+            guard let other else { return nil }
+            return context.model(for: other.persistentModelID) as? T
+        }
+        for model in inserted {
+            switch model {
+            case let link as Assignment:
+                link.room = nil
+                link.item = nil
+                link.asset = nil
+            case let asset as MediaAsset: asset.home = nil
+            case let item as Belonging: item.room = nil
+            case let room as Room: room.home = nil
+            default: break
+            }
+        }
+        for model in changed {
+            let saved = reader.model(for: model.persistentModelID)
+            switch (model, saved) {
+            case (let home as Home, let old as Home):
+                home.nextSequence = old.nextSequence
+                home.name = old.name
+                home.address = old.address
+                home.client = old.client
+                home.email = old.email
+                home.phone = old.phone
+                home.latitude = old.latitude
+                home.longitude = old.longitude
+                home.accuracy = old.accuracy
+                home.start = old.start
+                home.end = old.end
+                home.coverID = old.coverID
+            case (let room as Room, let old as Room):
+                room.coverID = old.coverID
+                room.name = old.name
+            case (let item as Belonging, let old as Belonging):
+                try? ItemDraft(old).apply(to: item)
+                item.number = old.number
+                item.coverID = old.coverID
+                item.room = local(old.room)
+                item.reviewed = old.reviewed
+            case (let link as Assignment, let old as Assignment):
+                link.item = local(old.item)
+                link.room = local(old.room)
+                link.position = old.position
+                link.purpose = old.purpose
+                link.recognizedText = old.recognizedText
+                link.recognitionError = old.recognitionError
+            default: break
+            }
+        }
+    }
+
+    @discardableResult func save(_ original: Original, room: Room, role: Role, item: Belonging? = nil) throws
+        -> Assignment
+    {
         guard let home = room.home, room.modelContext != nil, !room.isDeleted,
-              item == nil || item?.room?.id == room.id,
-              role != .receipt || item != nil, role != .overview || item == nil,
-              original.type != "com.adobe.pdf" || role == .receipt
+            item == nil || item?.room?.id == room.id,
+            role != .receipt || item != nil, role != .overview || item == nil,
+            original.type != "com.adobe.pdf" || role == .receipt
         else { throw InventoryError("Choose a valid room and item for this attachment.") }
         let id = original.id
-        if let existing = try context.fetch(FetchDescriptor<MediaAsset>(predicate: #Predicate { $0.id == id })).first {
+        if let existing = try context.fetch(FetchDescriptor<MediaAsset>(predicate: #Predicate { $0.id == id }))
+            .first
+        {
             guard let link = existing.links?.first, link.room?.id == room.id, link.role == role,
-                  link.item?.id == item?.id else { throw InventoryError("This photo is already saved elsewhere.") }
+                link.item?.id == item?.id
+            else { throw InventoryError("This photo is already saved elsewhere.") }
             return link
         }
         return try write {
-            let asset = MediaAsset(id: id, home: home, type: original.type, width: original.width, height: original.height, data: original.data)
+            let asset = MediaAsset(
+                id: id, home: home, type: original.type, width: original.width, height: original.height,
+                data: original.data)
             context.insert(asset)
             let link = Assignment(asset: asset, room: room, role: role, sequence: home.nextSequence)
             home.nextSequence += 1
@@ -113,8 +183,17 @@ struct Original: Sendable {
 
 extension View {
     func problem(_ message: Binding<String?>) -> some View {
-        alert("Casa Central", isPresented: Binding(get: { message.wrappedValue != nil }, set: {
-            if !$0 { message.wrappedValue = nil }
-        })) { Button("OK") {} } message: { Text(message.wrappedValue ?? "") }
+        alert(
+            "Casa Central",
+            isPresented: Binding(
+                get: { message.wrappedValue != nil },
+                set: {
+                    if !$0 { message.wrappedValue = nil }
+                })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(message.wrappedValue ?? "")
+        }
     }
 }

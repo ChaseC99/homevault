@@ -1,6 +1,6 @@
-import SwiftUI
 import PDFKit
 import SwiftData
+import SwiftUI
 
 struct ReportsView: View {
     @Query(sort: \Home.created, order: .reverse) private var homes: [Home]
@@ -12,8 +12,9 @@ struct ReportsView: View {
             }
             .overlay {
                 if homes.isEmpty {
-                    ContentUnavailableView("No properties yet", systemImage: "doc.richtext",
-                                           description: Text("Add a property to prepare an inventory report."))
+                    ContentUnavailableView(
+                        "No properties yet", systemImage: "doc.richtext",
+                        description: Text("Add a property to prepare an inventory report."))
                 }
             }
             .navigationTitle("Reports")
@@ -38,6 +39,7 @@ struct ReportScreen: View {
     @State private var previous: ReportOptions?
     @State private var saving = false
     @State private var sharing = false
+    @State private var showOptions = false
 
     private var current: ReportOptions {
         var result = options
@@ -52,20 +54,29 @@ struct ReportScreen: View {
             let wide = proxy.size.width >= 750
             let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                ReportControls(home: home, options: $options, stale: stale, generated: pdf != nil,
-                               busy: exporting != nil, generate: generate, cancel: { exporting?.cancel() })
-                    .frame(width: wide ? 330 : nil)
-                    .frame(maxHeight: wide || pdf == nil ? .infinity : 230)
+                if wide || pdf == nil {
+                    controls.frame(width: wide ? 330 : nil)
+                }
                 if let pdf {
                     PDFPreview(document: pdf)
+                        .safeAreaInset(edge: .bottom) {
+                            if !wide {
+                                Button("Report Options", systemImage: "slider.horizontal.3") { showOptions = true }
+                                    .buttonStyle(.bordered).padding(8).background(.regularMaterial, in: Capsule())
+                                    .padding(.bottom, 8)
+                            }
+                        }
                         .overlay(alignment: .top) {
                             if stale {
-                                Text("Preview out of date").font(.headline).padding(10).background(.regularMaterial, in: Capsule()).padding()
+                                Text("Preview out of date").font(.headline).padding(10).background(
+                                    .regularMaterial, in: Capsule()
+                                ).padding()
                             }
                         }
                 } else if wide {
-                    ContentUnavailableView("Report preview", systemImage: "doc.richtext",
-                                           description: Text("Choose what to include, then generate your PDF."))
+                    ContentUnavailableView(
+                        "Report preview", systemImage: "doc.richtext",
+                        description: Text("Choose what to include, then generate your PDF."))
                 }
             }
         }
@@ -74,10 +85,19 @@ struct ReportScreen: View {
         .toolbar {
             if file != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Save to Files", systemImage: "folder") { saving = true }.disabled(stale || exporting != nil)
-                    Button("Print or Share", systemImage: "square.and.arrow.up") { sharing = true }.disabled(stale || exporting != nil)
+                    Button("Save to Files", systemImage: "folder") { saving = true }.disabled(
+                        stale || exporting != nil)
+                    Button("Print or Share", systemImage: "square.and.arrow.up") { sharing = true }.disabled(
+                        stale || exporting != nil)
                 }
             }
+        }
+        .sheet(isPresented: $showOptions) {
+            NavigationStack {
+                controls.navigationTitle("Report Options").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Done") { showOptions = false }.disabled(exporting != nil) }
+            }
+            .interactiveDismissDisabled(exporting != nil)
         }
         .sheet(isPresented: $saving) {
             if let file { SaveReport(url: file.url) }
@@ -96,18 +116,26 @@ struct ReportScreen: View {
         }
     }
 
+    private var controls: some View {
+        ReportControls(
+            home: home, options: $options, stale: stale, generated: pdf != nil,
+            busy: exporting != nil, generate: generate, cancel: { exporting?.cancel() })
+    }
+
     private func generate() {
         let revision = storage.revision
         let settings = current
         exporting = Task {
             defer { exporting = nil }
             do {
-                let result = try await Export.generate(container: storage.container, homeID: home.id, options: settings)
+                let result = try await Export.generate(
+                    container: storage.container, homeID: home.id, options: settings)
                 guard !Task.isCancelled, let document = PDFDocument(url: result.url) else {
                     result.remove()
                     if !Task.isCancelled { error = "Unable to open the report." }
                     return
                 }
+                showOptions = false
                 pdf = document
                 file?.remove()
                 file = result
@@ -134,8 +162,10 @@ private struct ReportControls: View {
             Section {
                 LabeledContent("Inventory value", value: home.total.usd)
                 if !home.ready {
-                    Label("Partial inventory · \(home.pending) unlabeled · \(home.items.filter { !$0.reviewed }.count) to review",
-                          systemImage: "exclamationmark.circle").foregroundStyle(.secondary).font(.footnote)
+                    Label(
+                        "Partial inventory · \(home.pending) unlabeled · \(home.items.filter { !$0.reviewed }.count) to review",
+                        systemImage: "exclamationmark.circle"
+                    ).foregroundStyle(.secondary).font(.footnote)
                 }
             }
             Section("Include") {
@@ -154,6 +184,7 @@ private struct ReportControls: View {
                 } else {
                     Button(action: generate) {
                         Label(generated && stale ? "Update Preview" : "Generate PDF", systemImage: "doc.richtext")
+                            .foregroundStyle(Color(uiColor: .systemBackground))
                             .frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).controlSize(.large)
                 }

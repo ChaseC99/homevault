@@ -39,7 +39,8 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         }
     }
 
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?)
+    {
         let result = Result {
             if let error { throw error }
             guard let data = photo.fileDataRepresentation() else { throw InventoryError("Retake the photo.") }
@@ -48,7 +49,10 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         finish(result)
     }
 
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+    func photoOutput(
+        _ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+        error: Error?
+    ) {
         if let error { finish(.failure(error)) }
     }
 
@@ -74,10 +78,10 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
 
     func start() async {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-testInventory") {
-            ready = true
-            return
-        }
+            if ProcessInfo.processInfo.arguments.contains("-testInventory") {
+                ready = true
+                return
+            }
         #endif
         guard AVCaptureDevice.default(for: .video) != nil else {
             unavailable = "Use Import to choose photos from your library."
@@ -89,6 +93,8 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
             return
         }
         guard !Task.isCancelled else { return }
+        denied = false
+        unavailable = nil
         engine.queue.async { [engine] in
             do {
                 let device = try engine.configure()
@@ -111,10 +117,12 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         layer.session = engine.session
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
         self.coordinator = coordinator
-        observation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { [weak self] value, _ in
+        observation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
+            [weak self] value, _ in
             let angle = value.videoRotationAngleForHorizonLevelPreview
             DispatchQueue.main.async {
-                if let connection = self?.previewLayer?.connection, connection.isVideoRotationAngleSupported(angle) {
+                if let connection = self?.previewLayer?.connection, connection.isVideoRotationAngleSupported(angle)
+                {
                     connection.videoRotationAngle = angle
                 }
             }
@@ -132,14 +140,14 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
 
     func take(_ done: @escaping @MainActor (Result<Original, Error>) -> Void) {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-testInventory") {
-            let example = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 100)).image { ctx in
-                UIColor.systemTeal.setFill()
-                ctx.fill(CGRect(x: 0, y: 0, width: 160, height: 100))
+            if ProcessInfo.processInfo.arguments.contains("-testInventory") {
+                let example = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 100)).image { ctx in
+                    UIColor.systemTeal.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 160, height: 100))
+                }
+                done(Result { try Original(example.pngData() ?? Data()) })
+                return
             }
-            done(Result { try Original(example.pngData() ?? Data()) })
-            return
-        }
         #endif
         engine.take(angle: coordinator?.videoRotationAngleForHorizonLevelCapture ?? 90) { result in
             DispatchQueue.main.async { done(result) }

@@ -1,6 +1,6 @@
-import SwiftData
-import PDFKit
 import CoreText
+import PDFKit
+import SwiftData
 
 struct ReportOptions: Equatable, Sendable {
     var cover = true
@@ -21,14 +21,17 @@ struct ReportFile: Identifiable, Sendable {
 }
 
 enum Export {
-    static func generate(container: ModelContainer, homeID: UUID, options: ReportOptions) async throws -> ReportFile {
+    static func generate(container: ModelContainer, homeID: UUID, options: ReportOptions) async throws
+        -> ReportFile
+    {
         let worker = Task.detached(priority: .userInitiated) {
             let reader = ModelContext(container)
             let query = FetchDescriptor<Home>(predicate: #Predicate { $0.id == homeID })
             guard let home = try reader.fetch(query).first else { throw InventoryError("Property unavailable.") }
             let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let title = home.name.components(separatedBy: CharacterSet(charactersIn: "/:\n")).joined(separator: "-")
+            let title = home.name.components(separatedBy: CharacterSet(charactersIn: "/:\n")).joined(
+                separator: "-")
             let file = ReportFile(url: folder.appending(path: "\(title.prefix(54)) Inventory.pdf"))
             do {
                 let writer = try ReportWriter(home: home, options: options)
@@ -36,9 +39,16 @@ enum Export {
                 try writer.render(to: file.url)
                 try Task.checkCancellation()
                 return file
-            } catch { file.remove(); throw error }
+            } catch {
+                file.remove()
+                throw error
+            }
         }
-        return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 }
 
@@ -68,11 +78,15 @@ struct Evidence {
         for link in links {
             guard let asset = link.asset else { throw InventoryError("Missing \(label) for \(owner).") }
             if asset.type == "com.adobe.pdf" {
-                guard let data = asset.originalData, let pdf = PDFDocument(data: data), !pdf.isLocked, pdf.pageCount > 0 else {
+                guard let data = asset.originalData, let pdf = PDFDocument(data: data), !pdf.isLocked,
+                    pdf.pageCount > 0
+                else {
                     throw InventoryError("Unreadable receipt for \(owner). Replace it or exclude receipts.")
                 }
                 for index in 0..<pdf.pageCount {
-                    guard let page = pdf.page(at: index) else { throw InventoryError("Missing receipt page for \(owner).") }
+                    guard let page = pdf.page(at: index) else {
+                        throw InventoryError("Missing receipt page for \(owner).")
+                    }
                     var size = page.bounds(for: .mediaBox).size
                     if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
                     media.append(Evidence(asset, receipt: true, page: index, size: size))
@@ -96,32 +110,43 @@ private final class MediaDrawing {
         let asset = evidence.asset
         if let index = evidence.page {
             guard let data = asset.originalData, let document = PDFDocument(data: data),
-                  let page = document.page(at: index) else { throw InventoryError("Replace the unreadable receipt or exclude receipts.") }
+                let page = document.page(at: index)
+            else { throw InventoryError("Replace the unreadable receipt or exclude receipts.") }
             context.saveGState()
             defer { context.restoreGState() }
             context.clip(to: rect)
             context.translateBy(x: rect.minX, y: rect.maxY)
-            context.scaleBy(x: rect.width / (page.rotation % 180 == 0 ? page.bounds(for: .mediaBox).width : page.bounds(for: .mediaBox).height),
-                            y: -rect.height / (page.rotation % 180 == 0 ? page.bounds(for: .mediaBox).height : page.bounds(for: .mediaBox).width))
+            context.scaleBy(
+                x: rect.width
+                    / (page.rotation % 180 == 0
+                        ? page.bounds(for: .mediaBox).width : page.bounds(for: .mediaBox).height),
+                y: -rect.height
+                    / (page.rotation % 180 == 0
+                        ? page.bounds(for: .mediaBox).height : page.bounds(for: .mediaBox).width))
             page.draw(with: .mediaBox, to: context)
             return
         }
         let id = asset.id
         let image: UIImage
-        if let hit = cached[id] { image = hit }
-        else {
+        if let hit = cached[id] {
+            image = hit
+        } else {
             guard let bytes = asset.originalData, let original = UIImage(data: bytes) else {
-                throw InventoryError("Original missing for \(evidence.caption). Check the inventory before exporting.")
+                throw InventoryError(
+                    "Original missing for \(evidence.caption). Check the inventory before exporting.")
             }
             if asset.type == "public.jpeg", let source = CGDataProvider(data: bytes as CFData),
-               let cg = CGImage(jpegDataProviderSource: source, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
+                let cg = CGImage(
+                    jpegDataProviderSource: source, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            {
                 image = UIImage(cgImage: cg, scale: 1, orientation: original.imageOrientation)
-            } else { image = original }
+            } else {
+                image = original
+            }
         }
         image.draw(in: rect)
         remaining[id, default: 1] -= 1
-        if remaining[id, default: 0] > 0 { cached[id] = image }
-        else { cached[id] = nil }
+        if remaining[id, default: 0] > 0 { cached[id] = image } else { cached[id] = nil }
     }
 }
 
@@ -134,23 +159,26 @@ final class ReportWriter {
     let regular: UIFont
     let bold: UIFont
     let heading: UIFont
-    let ink = UIColor(red: 27/255, green: 26/255, blue: 23/255, alpha: 1)
-    let muted = UIColor(red: 95/255, green: 91/255, blue: 83/255, alpha: 1)
-    let line = UIColor(red: 227/255, green: 223/255, blue: 214/255, alpha: 1)
-    let mat = UIColor(red: 245/255, green: 243/255, blue: 238/255, alpha: 1)
+    let ink = UIColor(red: 27 / 255, green: 26 / 255, blue: 23 / 255, alpha: 1)
+    let muted = UIColor(red: 95 / 255, green: 91 / 255, blue: 83 / 255, alpha: 1)
+    let line = UIColor(red: 227 / 255, green: 223 / 255, blue: 214 / 255, alpha: 1)
+    let mat = UIColor(red: 245 / 255, green: 243 / 255, blue: 238 / 255, alpha: 1)
 
     init(home: Home, options: ReportOptions) throws {
         self.home = home
         self.options = options
         func font(_ name: String) throws -> UIFont {
             guard let url = Bundle.main.url(forResource: "report-" + name, withExtension: "ttf"),
-                  let provider = CGDataProvider(url: url as CFURL), let font = CGFont(provider) else {
+                let provider = CGDataProvider(url: url as CFURL), let font = CGFont(provider)
+            else {
                 throw InventoryError("Missing report font.")
             }
             // Contextual dash variants in Inter map to private Unicode when a PDF is searched or copied.
-            let attributes: [CFString: Any] = [kCTFontFeatureSettingsAttribute: [
-                [kCTFontOpenTypeFeatureTag: "calt", kCTFontOpenTypeFeatureValue: 0]
-            ]]
+            let attributes: [CFString: Any] = [
+                kCTFontFeatureSettingsAttribute: [
+                    [kCTFontOpenTypeFeatureTag: "calt", kCTFontOpenTypeFeatureValue: 0]
+                ]
+            ]
             let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
             return CTFontCreateWithGraphicsFont(font, 10, nil, descriptor) as UIFont
         }
@@ -160,11 +188,12 @@ final class ReportWriter {
     }
 
     func render(to url: URL) throws {
-        let author = [options.organizer, options.business].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: ", ")
+        let author = [options.organizer, options.business].map(\.trimmed).filter { !$0.isEmpty }.joined(
+            separator: ", ")
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [
             kCGPDFContextTitle as String: "\(home.name) — Personal property inventory",
-            kCGPDFContextAuthor as String: author.isEmpty ? "Casa Central" : author
+            kCGPDFContextAuthor as String: author.isEmpty ? "Casa Central" : author,
         ]
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792), format: format)
         var failure: Error?
@@ -178,14 +207,16 @@ final class ReportWriter {
                         line.setFill()
                         renderer.cgContext.fill(CGRect(x: 48, y: 734, width: 516, height: 1))
                         Self.drawText(page.footer, 48, 742, 435, regular.withSize(9), muted, false)
-                        Self.drawText("Page \(index + 1) of \(pages.count)", 488, 742, 76, regular.withSize(9), muted, true)
+                        Self.drawText(
+                            "Page \(index + 1) of \(pages.count)", 488, 742, 76, regular.withSize(9), muted, true)
                     }
                 }
             } catch { failure = error }
         }
         if let failure { throw failure }
         guard let pdf = PDFDocument(url: url), pdf.pageCount == pages.count,
-              pdf.page(at: pages.count - 1) != nil else { throw InventoryError("The PDF could not be verified. Check free space and try again.") }
+            pdf.page(at: pages.count - 1) != nil
+        else { throw InventoryError("The PDF could not be verified. Check free space and try again.") }
     }
 
     func page(_ footer: String) {
@@ -201,7 +232,10 @@ final class ReportWriter {
         }
     }
 
-    static func drawText(_ value: String, _ x: CGFloat, _ top: CGFloat, _ width: CGFloat, _ font: UIFont, _ color: UIColor, _ right: Bool) {
+    static func drawText(
+        _ value: String, _ x: CGFloat, _ top: CGFloat, _ width: CGFloat, _ font: UIFont, _ color: UIColor,
+        _ right: Bool
+    ) {
         let value = value.replacingOccurrences(of: "\n", with: " ") as NSString
         let length = value.size(withAttributes: [.font: font]).width
         let fitted = length <= width ? font : font.withSize(font.pointSize * width / length)
@@ -209,8 +243,10 @@ final class ReportWriter {
         value.draw(at: CGPoint(x: left, y: top), withAttributes: [.font: fitted, .foregroundColor: color])
     }
 
-    func text(_ value: String, _ x: CGFloat, _ top: CGFloat, _ width: CGFloat = 516, _ size: CGFloat = 10,
-              _ font: UIFont? = nil, dim: Bool = false, right: Bool = false) {
+    func text(
+        _ value: String, _ x: CGFloat, _ top: CGFloat, _ width: CGFloat = 516, _ size: CGFloat = 10,
+        _ font: UIFont? = nil, dim: Bool = false, right: Bool = false
+    ) {
         let type = (font ?? regular).withSize(size)
         let color = dim ? muted : ink
         pages[pages.count - 1].draw.append { _ in
@@ -232,7 +268,10 @@ final class ReportWriter {
         return lines
     }
 
-    func slot(_ images: [Evidence], x: CGFloat = 48, top: CGFloat, width: CGFloat = 516, height: CGFloat, captions: Bool = true) {
+    func slot(
+        _ images: [Evidence], x: CGFloat = 48, top: CGFloat, width: CGFloat = 516, height: CGFloat,
+        captions: Bool = true
+    ) {
         let bounds = CGRect(x: x, y: top, width: width, height: height)
         for image in images { media.remaining[image.asset.id, default: 0] += 1 }
         pages[pages.count - 1].draw.append { [media, mat] context in
@@ -250,7 +289,9 @@ final class ReportWriter {
             }
         }
         if images.isEmpty {
-            text(options.photos ? "No item photos recorded" : "Item photos not included", x + width / 2 - 56, top + height / 2 - 5, 130, 10, dim: true)
+            text(
+                options.photos ? "No item photos recorded" : "Item photos not included", x + width / 2 - 56,
+                top + height / 2 - 5, 130, 10, dim: true)
         } else if captions {
             text(images.map(\.caption).joined(separator: " · "), x, top + height + 3, width, 8.5, dim: true)
         }

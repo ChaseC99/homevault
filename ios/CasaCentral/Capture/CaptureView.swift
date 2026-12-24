@@ -1,8 +1,9 @@
-import SwiftUI
 import PhotosUI
+import SwiftUI
 
 struct CaptureView: View {
     @Environment(Storage.self) private var storage
+    @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     let room: Room
     let role: Role
@@ -25,7 +26,8 @@ struct CaptureView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.bordered).disabled(busy || failed != nil || !photos.isEmpty)
+                Button("Done") { dismiss() }.buttonStyle(.bordered).disabled(
+                    busy || failed != nil || !photos.isEmpty)
             }
             .padding(.horizontal)
             ZStack {
@@ -34,33 +36,47 @@ struct CaptureView: View {
                 } else if let reason = camera.unavailable {
                     ContentUnavailableView {
                         Label("Camera unavailable", systemImage: "camera")
-                    } description: { Text(reason) } actions: {
+                    } description: {
+                        Text(reason)
+                    } actions: {
                         if camera.denied {
                             Link("Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
                         }
                     }
-                } else { ProgressView() }
+                } else {
+                    ProgressView()
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             if camera.ready {
                 Slider(value: Binding(get: { camera.zoom }, set: { camera.setZoom($0) }), in: 1...camera.maximum)
                     .accessibilityLabel("Camera zoom").frame(maxWidth: 200)
             }
+            StorageWarning().font(.footnote)
             Text(busy ? "Saving…" : "\(count) saved").font(.subheadline.monospacedDigit())
             HStack {
-                PhotosPicker(selection: $photos, selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current) {
-                    Label("Import", systemImage: "photo.on.rectangle").labelStyle(.iconOnly).font(.title2).frame(width: 60, height: 60)
+                PhotosPicker(
+                    selection: $photos, selectionBehavior: .ordered, matching: .images,
+                    preferredItemEncoding: .current
+                ) {
+                    Label("Import", systemImage: "photo.on.rectangle").labelStyle(.iconOnly).font(.title2).frame(
+                        width: 60, height: 60)
                 }.disabled(busy || failed != nil)
                 Spacer()
                 Button(action: shoot) {
-                    Circle().fill(.white).padding(5).overlay(Circle().stroke(.white, lineWidth: 3)).frame(width: 72, height: 72)
+                    Circle().fill(.white).padding(5).overlay(Circle().stroke(.white, lineWidth: 3)).frame(
+                        width: 72, height: 72)
                 }
                 .accessibilityLabel("Take photo")
                 .disabled(!camera.ready || busy || failed != nil)
                 .opacity(camera.ready ? 1 : 0.4)
                 Spacer()
-                Button { inspected = last } label: { Thumbnail(asset: last, side: 60) }
-                    .disabled(last == nil).accessibilityLabel("Last saved photo")
+                Button {
+                    inspected = last
+                } label: {
+                    Thumbnail(asset: last, side: 60)
+                }
+                .disabled(last == nil).accessibilityLabel("Last saved photo")
             }.padding(.horizontal, 30)
         }
         .padding(.vertical)
@@ -69,6 +85,9 @@ struct CaptureView: View {
         .tint(.white)
         .interactiveDismissDisabled()
         .task { await camera.start() }
+        .onChange(of: phase) { _, state in
+            if state == .active && camera.denied { Task { await camera.start() } }
+        }
         .onDisappear { camera.stop() }
         .sheet(item: $inspected) { Inspector(asset: $0) }
         .onChange(of: photos) { old, new in
@@ -76,10 +95,21 @@ struct CaptureView: View {
         }
         .alert("Photo not saved", isPresented: Binding(get: { message != nil }, set: { _ in })) {
             if failed != nil || !photos.isEmpty {
-                Button("Retry") { message = nil; importPhotos() }
-                Button("Discard unsaved", role: .destructive) { message = nil; failed = nil; photos = [] }
-            } else { Button("OK") { message = nil } }
-        } message: { Text(message ?? "") }
+                Button("Retry") {
+                    message = nil
+                    importPhotos()
+                }
+                Button("Discard unsaved", role: .destructive) {
+                    message = nil
+                    failed = nil
+                    photos = []
+                }
+            } else {
+                Button("OK") { message = nil }
+            }
+        } message: {
+            Text(message ?? "")
+        }
     }
 
     private func shoot() {

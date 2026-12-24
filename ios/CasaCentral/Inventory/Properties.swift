@@ -1,7 +1,7 @@
-import SwiftUI
-import SwiftData
-import PhotosUI
 import CoreLocation
+import PhotosUI
+import SwiftData
+import SwiftUI
 
 struct PropertyForm: View {
     @Environment(Storage.self) private var storage
@@ -35,9 +35,14 @@ struct PropertyForm: View {
                 }
                 Section("Exterior") {
                     if let data = photo?.data ?? (clearCover ? nil : home?.cover?.originalData),
-                       let image = Original.thumbnail(data, size: 640) {
+                        let image = Original.thumbnail(data, size: 640)
+                    {
                         Image(decorative: image, scale: 1).resizable().scaledToFit().frame(maxHeight: 150)
-                        Button("Remove Photo", role: .destructive) { photo = nil; picked = nil; clearCover = true }
+                        Button("Remove Photo", role: .destructive) {
+                            photo = nil
+                            picked = nil
+                            clearCover = true
+                        }
                     }
                     PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
                         Label("Choose Photo", systemImage: "photo")
@@ -50,15 +55,17 @@ struct PropertyForm: View {
                 LocationSection(request: location)
                 Section("Client · Optional") {
                     TextField("Client name", text: $client)
-                    TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                    TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(
+                        .emailAddress)
                     TextField("Phone", text: $phone).keyboardType(.phonePad)
                 }
                 if let home {
                     Button("Delete Property", role: .destructive) { deleting = true }
-                        .modifier(DeleteConfirmation(name: home.name, showing: $deleting) {
-                            try storage.write { storage.context.delete(home) }
-                            dismiss()
-                        })
+                        .modifier(
+                            DeleteConfirmation(name: home.name, showing: $deleting) {
+                                try storage.write { storage.context.delete(home) }
+                                dismiss()
+                            })
                 }
             }
             .onChange(of: picked) {
@@ -78,8 +85,10 @@ struct PropertyForm: View {
                     start = home.start
                     end = home.end
                     if let lat = home.latitude, let lon = home.longitude {
-                        location.result = CLLocation(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                            altitude: 0, horizontalAccuracy: home.accuracy ?? -1, verticalAccuracy: -1, timestamp: .now)
+                        location.result = CLLocation(
+                            coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                            altitude: 0, horizontalAccuracy: home.accuracy ?? -1, verticalAccuracy: -1,
+                            timestamp: .now)
                     }
                     name = home.name
                     address = home.address
@@ -92,7 +101,9 @@ struct PropertyForm: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(loading || name.trimmed.isEmpty || location.pending) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save).disabled(loading || name.trimmed.isEmpty || location.pending)
+                }
             }
             .problem($error)
         }
@@ -132,13 +143,15 @@ struct RoomList: View {
     @State private var search = ""
     @State private var sortByName = false
     @State private var pendingOnly = false
+    @State private var cameraRoom: Room?
 
     private var results: [Room] {
         let filtered = home.rooms.filter { room in
-            (search.isEmpty || room.name.localizedStandardContains(search)) &&
-            (!pendingOnly || !room.pending.isEmpty || room.items.contains { !$0.reviewed })
+            (search.isEmpty || room.name.localizedStandardContains(search))
+                && (!pendingOnly || !room.pending.isEmpty || room.items.contains { !$0.reviewed })
         }
-        return sortByName ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : filtered
+        return sortByName
+            ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : filtered
     }
 
     var body: some View {
@@ -147,8 +160,10 @@ struct RoomList: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Recorded value").font(.subheadline).foregroundStyle(.secondary)
                     Text(home.total.usd).font(.title.bold()).monospacedDigit()
-                    Text("\(home.items.count) items · \(home.pending) unlabeled")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    Text(
+                        "\(home.items.count) \(home.items.count == 1 ? "item" : "items") · \(home.pending) unlabeled"
+                    )
+                    .font(.subheadline).foregroundStyle(.secondary)
                 }.padding(.vertical, 6)
             }
             Section("Rooms") {
@@ -167,8 +182,10 @@ struct RoomList: View {
                             Thumbnail(asset: room.cover, symbol: RoomForm.symbol(room.kind), side: 44)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(room.name).font(.headline)
-                                Text("\(room.items.count) items · \(room.pending.count) unlabeled")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(
+                                    "\(room.items.count) \(room.items.count == 1 ? "item" : "items") · \(room.pending.count) unlabeled"
+                                )
+                                .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -178,11 +195,21 @@ struct RoomList: View {
         }
         .navigationTitle(home.name)
         .toolbar {
+            if !home.rooms.isEmpty {
+                Menu("Capture in Room", systemImage: "camera") {
+                    ForEach(home.rooms) { room in
+                        Button(room.name) { cameraRoom = room }
+                    }
+                }
+            }
             Button("Edit Property", systemImage: "pencil") { editing = true }
             Button("New Room", systemImage: "plus") { adding = true }
         }
         .sheet(isPresented: $adding) { RoomForm(home: home) { selection = $0 } }
         .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
+        .fullScreenCover(item: $cameraRoom) { room in
+            CaptureView(room: room, role: .item).onDisappear { selection = room.id }
+        }
     }
 }
 
@@ -193,9 +220,15 @@ struct RoomForm: View {
     let saved: (UUID) -> Void
     @State private var custom = ""
     @State private var error: String?
-    static let types = ["Living Room", "Kitchen", "Bedroom", "Bathroom", "Dining Room", "Office", "Family Room", "Laundry", "Garage", "Basement", "Closet", "Patio / Yard"]
+    static let types = [
+        "Living Room", "Kitchen", "Bedroom", "Bathroom", "Dining Room", "Office", "Family Room", "Laundry",
+        "Garage", "Basement", "Closet", "Patio / Yard",
+    ]
     static func symbol(_ type: String) -> String {
-        let symbols = ["sofa", "refrigerator", "bed.double", "shower", "fork.knife", "desktopcomputer", "tv", "washer", "car", "stairs", "hanger", "tree"]
+        let symbols = [
+            "sofa", "refrigerator", "bed.double", "shower", "fork.knife", "desktopcomputer", "tv", "washer", "car",
+            "stairs", "hanger", "tree",
+        ]
         return types.firstIndex(of: type).map { symbols[$0] } ?? "door.left.hand.open"
     }
 

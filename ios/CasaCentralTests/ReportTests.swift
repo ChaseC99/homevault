@@ -1,6 +1,7 @@
-import Testing
-import SwiftData
 import PDFKit
+import SwiftData
+import Testing
+
 @testable import CasaCentral
 
 @MainActor
@@ -55,12 +56,15 @@ struct ReportTests {
         storage.context.insert(kitchen)
         try add("Kitchen item", [landscape], in: kitchen)
         try storage.context.save()
-        let file = try await Export.generate(container: storage.container, homeID: home.id,
-                                             options: ReportOptions(organizer: "Sample organizer", business: "Organized homes"))
+        let file = try await Export.generate(
+            container: storage.container, homeID: home.id,
+            options: ReportOptions(organizer: "Sample organizer", business: "Organized homes"))
         defer { file.remove() }
         let doc = try #require(PDFDocument(url: file.url))
         #expect(doc.pageCount == 16)
-        #expect(doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String == "Sample organizer, Organized homes")
+        #expect(
+            doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String
+                == "Sample organizer, Organized homes")
         let strings = (0..<doc.pageCount).map { doc.page(at: $0)?.string ?? "" }
         guard strings.count == 16 else { return }
         for index in strings.indices {

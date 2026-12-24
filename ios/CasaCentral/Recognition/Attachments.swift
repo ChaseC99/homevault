@@ -1,5 +1,5 @@
-import SwiftUI
 import PDFKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 struct PDFPreview: UIViewRepresentable {
@@ -32,7 +32,8 @@ struct Attachments: View {
                 Button {
                     inspecting = link
                 } label: {
-                    Label("Receipt \(index + 1)", systemImage: link.asset?.type == "com.adobe.pdf" ? "doc" : "photo")
+                    Label(
+                        "Receipt \(index + 1)", systemImage: link.asset?.type == "com.adobe.pdf" ? "doc" : "photo")
                 }
                 Suggestions(link: link, draft: $draft, reading: $reading)
             }
@@ -80,14 +81,19 @@ struct ReceiptPreview: View {
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar { Button("Done") { dismiss() } }
                     }
-                } else { Inspector(asset: asset) }
-            } else { ContentUnavailableView("Original unavailable", systemImage: "doc") }
+                } else {
+                    Inspector(asset: asset)
+                }
+            } else {
+                ContentUnavailableView("Original unavailable", systemImage: "doc")
+            }
             Button("Delete Receipt", role: .destructive) { deleting = true }.padding()
         }
-        .modifier(DeleteConfirmation(name: "Receipt", showing: $deleting) {
-            try storage.remove([link])
-            dismiss()
-        })
+        .modifier(
+            DeleteConfirmation(name: "Receipt", showing: $deleting) {
+                try storage.remove([link])
+                dismiss()
+            })
     }
 }
 
@@ -104,9 +110,11 @@ private struct Suggestions: View {
             if reading == link.id {
                 ProgressView("Reading…")
             } else {
-                Button(link.recognizedText.isEmpty && link.recognitionError.isEmpty ? "Read Text" : "Read Again",
-                       systemImage: "text.viewfinder", action: read)
-                    .disabled(reading != nil)
+                Button(
+                    link.recognizedText.isEmpty && link.recognitionError.isEmpty ? "Read Text" : "Read Again",
+                    systemImage: "text.viewfinder", action: read
+                )
+                .disabled(reading != nil)
             }
             if !link.recognitionError.isEmpty {
                 Text(link.recognitionError).foregroundStyle(.secondary).font(.caption)
@@ -121,7 +129,9 @@ private struct Suggestions: View {
                     }
                 } else if let serial = ReceiptFields.serial(link.recognizedText) {
                     Button("Use serial \(serial)") { draft.serial = serial }
-                } else { Text("No clear serial number found.") }
+                } else {
+                    Text("No clear serial number found.")
+                }
                 DisclosureGroup("Extracted text") {
                     Text(link.recognizedText).font(.footnote).textSelection(.enabled)
                 }
@@ -133,7 +143,10 @@ private struct Suggestions: View {
     }
 
     private func read() {
-        guard let asset = link.asset, let data = asset.originalData else { error = "Original missing."; return }
+        guard let asset = link.asset, let data = asset.originalData else {
+            error = "Original missing."
+            return
+        }
         reading = link.id
         task = Task {
             defer { reading = nil }

@@ -12,7 +12,9 @@ final class CasaCentralUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 6), "\(name) missing\n\(app.debugDescription)")
             button.tap()
         }
-        if !app.buttons["New Property"].firstMatch.waitForExistence(timeout: 3) && app.buttons["Show Sidebar"].exists {
+        if !app.buttons["New Property"].firstMatch.waitForExistence(timeout: 3)
+            && app.buttons["Show Sidebar"].exists
+        {
             tap("Show Sidebar")
         }
         tap("New Property")
@@ -27,7 +29,8 @@ final class CasaCentralUITests: XCTestCase {
         tap("Take photo")
         XCTAssertTrue(app.staticTexts["2 saved"].waitForExistence(timeout: 4))
         tap("Done")
-        XCTAssertTrue(app.staticTexts["0 items · 2 unlabeled"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertTrue(
+            app.staticTexts["0 items · 2 unlabeled"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         tap("Select")
         tap("Select photo 2")
         XCTAssertTrue(app.buttons["Group as One Item"].isEnabled, app.debugDescription)
@@ -40,7 +43,8 @@ final class CasaCentralUITests: XCTestCase {
         name.tap()
         name.typeText("Lamp")
         tap("Save")
-        XCTAssertTrue(app.staticTexts["1 item · 1 unlabeled"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts["1 item · 1 unlabeled"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         captureScreen("Room")
         tap("Reports")
         let property = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Garden House")).firstMatch

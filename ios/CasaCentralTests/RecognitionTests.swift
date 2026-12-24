@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import CasaCentral
 
 struct RecognitionTests {
@@ -16,8 +17,17 @@ struct RecognitionTests {
         #expect(ReceiptFields.serial("MODEL X1000\nS/N: AB-2026-001") == "AB-2026-001")
         #expect(ReceiptFields.serial("MODEL X1000\nSKU 938472") == nil)
     }
-    @Test(arguments: ["11 . 21 . 2026", "PURCHASE DATE: 11 / 2I / 2O26", "November 21, 2026", "21-Nov-26", "2026-11-21"])
+    @Test(arguments: [
+        "11 . 21 . 2026", "PURCHASE DATE: 11 / 2I / 2O26", "November 21, 2026", "21-Nov-26", "2026-11-21",
+    ])
     func dates(text: String) { #expect(ReceiptFields(text).date == "2026-11-21") }
+
+    @Test func receiptImage() async throws {
+        let bytes = try fixture("receipt.png")
+        let text = try await Recognition.read(bytes, pdf: false)
+        #expect(text.localizedCaseInsensitiveContains("OAK HOME STORE"))
+        #expect(text.contains("760.00"))
+    }
 
     @Test func readPages() async throws {
         let original = try Original(fixture("receipt-two-pages.pdf"), allowPDF: true)

@@ -29,7 +29,10 @@ struct ItemDraft: Equatable {
     }
 
     var hasDetails: Bool {
-        quantity != "1" || [name, category, brand, model, serial, price, purchased, store, condition, notes].contains { !$0.trimmed.isEmpty }
+        quantity != "1"
+            || [name, category, brand, model, serial, price, purchased, store, condition, notes].contains {
+                !$0.trimmed.isEmpty
+            }
     }
 
     static func cents(_ input: String) throws -> Int? {
@@ -38,8 +41,9 @@ struct ItemDraft: Equatable {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
         let fraction = parts.count == 2 ? String(parts[1]) : ""
         guard parts.count <= 2, !parts[0].isEmpty, fraction.count <= 2,
-              let value = Int(parts[0] + (fraction + "00").prefix(2)),
-              text.allSatisfy({ "0123456789.".contains($0) }) else {
+            let value = Int(parts[0] + (fraction + "00").prefix(2)),
+            text.allSatisfy({ "0123456789.".contains($0) })
+        else {
             throw InventoryError("Enter a nonnegative unit price with up to two decimal places.")
         }
         return value
@@ -76,7 +80,8 @@ struct Grouping: Identifiable {
 extension Storage {
     func group(_ ids: Set<UUID>, in room: Room, into existing: Belonging? = nil) throws -> Grouping {
         let selected = room.pending.filter { ids.contains($0.id) }
-        guard !selected.isEmpty, selected.count == ids.count, existing == nil || existing?.room?.id == room.id else {
+        guard !selected.isEmpty, selected.count == ids.count, existing == nil || existing?.room?.id == room.id
+        else {
             throw InventoryError("Select unassigned photos from the same room.")
         }
         return try write {
@@ -101,7 +106,9 @@ extension Storage {
                 photo.item = nil
                 if item.coverID == photo.asset?.id { item.coverID = nil }
             }
-            if group.created && item.photos.isEmpty && item.receipts.isEmpty && !ItemDraft(item).hasDetails && !item.reviewed {
+            if group.created && item.photos.isEmpty && item.receipts.isEmpty && !ItemDraft(item).hasDetails
+                && !item.reviewed
+            {
                 context.delete(item)
             } else {
                 item.reviewed = false

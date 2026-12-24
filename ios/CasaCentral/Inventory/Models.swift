@@ -13,7 +13,8 @@ enum InventoryV1: VersionedSchema {
         if let url {
             configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
         } else {
-            configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: memory, cloudKitDatabase: .none)
+            configuration = ModelConfiguration(
+                schema: schema, isStoredInMemoryOnly: memory, cloudKitDatabase: .none)
         }
         return try ModelContainer(for: schema, configurations: configuration)
     }
@@ -71,9 +72,15 @@ enum InventoryV1: VersionedSchema {
     }
 
     var items: [Belonging] { (contents ?? []).sorted { ($0.number, $0.id) < ($1.number, $1.id) } }
-    var pending: [Assignment] { (assignments ?? []).filter { $0.item == nil && $0.role == .item }.sorted(by: Assignment.earlier) }
-    var overviews: [Assignment] { (assignments ?? []).filter { $0.role == .overview }.sorted(by: Assignment.earlier) }
-    var cover: MediaAsset? { (assignments ?? []).first { $0.asset?.id == coverID }?.asset ?? overviews.first?.asset }
+    var pending: [Assignment] {
+        (assignments ?? []).filter { $0.item == nil && $0.role == .item }.sorted(by: Assignment.earlier)
+    }
+    var overviews: [Assignment] {
+        (assignments ?? []).filter { $0.role == .overview }.sorted(by: Assignment.earlier)
+    }
+    var cover: MediaAsset? {
+        (assignments ?? []).first { $0.asset?.id == coverID }?.asset ?? overviews.first?.asset
+    }
     var total: Decimal { items.reduce(0) { $0 + $1.total } }
 }
 
@@ -102,7 +109,9 @@ enum InventoryV1: VersionedSchema {
     }
 
     var title: String { name.trimmed.isEmpty ? "Item \(number)" : name.trimmed }
-    var photos: [Assignment] { (links ?? []).filter { $0.role == .item }.sorted { ($0.position, $0.id) < ($1.position, $1.id) } }
+    var photos: [Assignment] {
+        (links ?? []).filter { $0.role == .item }.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
+    }
     var receipts: [Assignment] { (links ?? []).filter { $0.role == .receipt }.sorted(by: Assignment.earlier) }
     var cover: MediaAsset? { photos.first { $0.asset?.id == coverID }?.asset ?? photos.first?.asset }
     var total: Decimal { Decimal(cents ?? 0) * Decimal(quantity) / 100 }

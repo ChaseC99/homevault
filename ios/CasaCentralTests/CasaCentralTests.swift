@@ -1,6 +1,7 @@
-import Testing
-import SwiftData
 import Foundation
+import SwiftData
+import Testing
+
 @testable import CasaCentral
 
 private class Resources {}
@@ -53,6 +54,7 @@ struct CasaCentralTests {
         let original = try Original(fixture())
         storage.failNextSave = true
         #expect(throws: InventoryError.self) { try storage.save(original, room: room, role: .item) }
+        #expect(room.home?.id == home.id && !room.isDeleted && room.modelContext != nil)
         #expect(room.pending.isEmpty)
         #expect(home.nextSequence == 0)
         try storage.save(original, room: room, role: .item)
@@ -60,7 +62,7 @@ struct CasaCentralTests {
         #expect(room.pending.count == 1)
         #expect(home.assets?.count == 1)
         #expect(!home.ready && home.total == 0)
-        #expect(throws: InventoryError.self) { try Original(Data([1,2])) }
+        #expect(throws: InventoryError.self) { try Original(Data([1, 2])) }
     }
 
     @Test func roomNumbers() throws {

@@ -36,11 +36,14 @@ extension Storage {
     func setExterior(_ original: Original?, on home: Home) {
         let previous = home.cover
         if let original {
-            let asset = MediaAsset(id: original.id, home: home, type: original.type, width: original.width,
-                                   height: original.height, data: original.data)
+            let asset = MediaAsset(
+                id: original.id, home: home, type: original.type, width: original.width,
+                height: original.height, data: original.data)
             context.insert(asset)
             home.coverID = asset.id
-        } else { home.coverID = nil }
+        } else {
+            home.coverID = nil
+        }
         if let previous, (previous.links ?? []).isEmpty { context.delete(previous) }
     }
 }
@@ -72,13 +75,18 @@ struct RoomTools: View {
 
     var body: some View {
         Menu("Room Options", systemImage: "ellipsis") {
-            Button("Rename", systemImage: "pencil") { name = room.name; renaming = true }
+            Button("Rename", systemImage: "pencil") {
+                name = room.name
+                renaming = true
+            }
             Button("Delete Room", systemImage: "trash", role: .destructive) { deleting = true }
         }
         .alert("Rename Room", isPresented: $renaming) {
             TextField("Room name", text: $name)
             Button("Save") {
-                do { try storage.write { room.name = name.trimmed } } catch { self.error = error.localizedDescription }
+                do { try storage.write { room.name = name.trimmed } } catch {
+                    self.error = error.localizedDescription
+                }
             }.disabled(name.trimmed.isEmpty)
             Button("Cancel", role: .cancel) {}
         }

@@ -1,8 +1,8 @@
 import UIKit
 
-private extension String {
-    var recorded: String { trimmed.isEmpty ? "—" : trimmed }
-    var reportDate: String {
+extension String {
+    fileprivate var recorded: String { trimmed.isEmpty ? "—" : trimmed }
+    fileprivate var reportDate: String {
         let parts = split(separator: "-")
         guard parts.count == 3 else { return "—" }
         return "\(parts[1])-\(parts[2])-\(parts[0])"
@@ -45,13 +45,20 @@ extension ReportWriter {
             if let cover = home.cover {
                 slot([Evidence(cover)], top: y, height: 190, captions: false)
                 y += 206
-            } else if home.coverID != nil { throw InventoryError("The property cover is missing.") }
+            } else if home.coverID != nil {
+                throw InventoryError("The property cover is missing.")
+            }
             let dates = [home.start, home.end == home.start ? "" : home.end].filter { !$0.isEmpty }
             let blocks = [
                 ("HOMEOWNER", [home.client.recorded, home.phone.recorded, home.email.recorded]),
                 ("PROPERTY ADDRESS", [home.address.recorded]),
-                ("INVENTORY TAKEN", [dates.map(\.reportDate).joined(separator: " – ").recorded,
-                                     "Prepared by \(options.organizer.recorded)", options.business.recorded])
+                (
+                    "INVENTORY TAKEN",
+                    [
+                        dates.map(\.reportDate).joined(separator: " – ").recorded,
+                        "Prepared by \(options.organizer.recorded)", options.business.recorded,
+                    ]
+                ),
             ]
             let width: CGFloat = 476 / 3
             var columns = blocks.map { $0.1.flatMap { wrap($0, width: width) } }
@@ -79,7 +86,9 @@ extension ReportWriter {
         let needs = items.filter { !$0.reviewed }.count
         if needs > 0 || home.pending > 0 {
             if y > 668 { page(footer) }
-            let note = "PARTIAL INVENTORY · \(needs) item records need details. \(home.pending) unassigned photos are excluded from item counts and values."
+            let needText = needs == 1 ? "1 item record needs details." : "\(needs) item records need details."
+            let photoText = home.pending == 1 ? "1 unassigned photo is" : "\(home.pending) unassigned photos are"
+            let note = "PARTIAL INVENTORY · \(needText) \(photoText) excluded from item counts and values."
             for row in wrap(note, width: 516, font: regular.withSize(9)) {
                 text(row, 48, y, 516, 9, dim: true)
                 y += 14
@@ -111,7 +120,9 @@ extension ReportWriter {
         text(String(items.count), 370, y + 3, 68, 11, bold, right: true)
         text(home.total.usd, 444, y + 3, 120, 11, bold, right: true)
         let missing = items.filter { $0.cents == nil }.count
-        text("\(missing) without a recorded purchase price. Totals use per-unit price × quantity. Unknown prices are excluded.", 48, y + 30, 516, 9, dim: true)
+        text(
+            "\(missing) without a recorded purchase price. Totals use per-unit price × quantity. Unknown prices are excluded.",
+            48, y + 30, 516, 9, dim: true)
     }
 
     private func table(_ room: Room) throws {
@@ -119,7 +130,9 @@ extension ReportWriter {
         func start() {
             page("Photos and receipts for each item are on the pages after this table.")
             text(room.name, 48, 40, 240, 20, heading)
-            text("\(home.name) · \(items.count) items · \(room.total.usd)", 304, 50, 260, 10, dim: true, right: true)
+            text(
+                "\(home.name) · \(items.count) items · \(room.total.usd)", 304, 50, 260, 10, dim: true, right: true
+            )
             rule(72, dark: true)
             y = 86
         }
@@ -142,7 +155,8 @@ extension ReportWriter {
                     text("ROOM OVERVIEW", 48, y, 516, 9, bold, dim: true)
                     y += 20
                 }
-                slot([image], x: 48 + CGFloat(index % 4) * 130.5, top: y, width: 124.5, height: 84, captions: false)
+                slot(
+                    [image], x: 48 + CGFloat(index % 4) * 130.5, top: y, width: 124.5, height: 84, captions: false)
                 if index % 4 == 3 || index == images.count - 1 { y += 100 }
             }
         }
@@ -150,10 +164,15 @@ extension ReportWriter {
         header()
         if items.isEmpty { text("No item records yet.", 48, y + 8, 516, 10, dim: true) }
         for item in items {
-            if y + 44 > 718 { start(); header() }
+            if y + 44 > 718 {
+                start()
+                header()
+            }
             if options.photos, let photo = item.cover {
                 slot([Evidence(photo)], top: y + 5, width: 32, height: 32, captions: false)
-            } else { text("—", 58, y + 12, 28, 10, dim: true) }
+            } else {
+                text("—", 58, y + 12, 28, 10, dim: true)
+            }
             text(item.title, 90, y + 10, 190, 10, bold)
             text(String(item.quantity), 285, y + 10, 32, right: true)
             text(item.purchased.reportDate, 329, y + 10, 72, 9)
@@ -180,19 +199,28 @@ extension ReportWriter {
             y = 103
         }
         var photos = options.photos ? try Evidence.expand(item.photos, label: "Photo", owner: item.title) : []
-        var receipts = options.receipts ? try Evidence.expand(item.receipts, label: "Receipt", owner: item.title) : []
+        var receipts =
+            options.receipts ? try Evidence.expand(item.receipts, label: "Receipt", owner: item.title) : []
         var first = [Evidence]()
         if !photos.isEmpty {
             first.append(photos.removeFirst())
             if first[0].portrait {
-                if photos.first?.portrait == true { first.append(photos.removeFirst()) }
-                else if photos.isEmpty && receipts.count == 1 { first.append(receipts.removeFirst()) }
+                if photos.first?.portrait == true {
+                    first.append(photos.removeFirst())
+                } else if photos.isEmpty && receipts.count == 1 {
+                    first.append(receipts.removeFirst())
+                }
             }
-        } else if !receipts.isEmpty { first.append(receipts.removeFirst()) }
+        } else if !receipts.isEmpty {
+            first.append(receipts.removeFirst())
+        }
         start()
         slot(first, top: y, height: 387)
         y += 416
-        let receipt = item.receipts.isEmpty ? "None" : !options.receipts ? "Not included" : first.contains(where: \.receipt) ? "Shown above" : "With photos"
+        let receipt =
+            item.receipts.isEmpty
+            ? "None"
+            : !options.receipts ? "Not included" : first.contains(where: \.receipt) ? "Shown above" : "With photos"
         var columns = details(item, receipt)
         drawColumns(&columns, limit: 675)
         var hints = [String]()
@@ -214,8 +242,11 @@ extension ReportWriter {
             let lines = wrap(value, width: 98)
             return lines.enumerated().map { ($0 == 0 ? label : "", $1, false, $0 == lines.count - 1 ? 5 : 0) }
         }
-        let purchase = lines("Price", price(item)) + lines("Date", item.purchased.reportDate) + lines("Store", item.store) + lines("Receipt", receipt)
-        let identity = lines("Category", item.category) + lines("Brand", item.brand) + lines("Model", item.modelName)
+        let purchase =
+            lines("Price", price(item)) + lines("Date", item.purchased.reportDate) + lines("Store", item.store)
+            + lines("Receipt", receipt)
+        let identity =
+            lines("Category", item.category) + lines("Brand", item.brand) + lines("Model", item.modelName)
             + lines("Serial #", item.serial) + lines("Quantity", String(item.quantity))
         var notes = lines("Condition", item.condition)
         notes.append(("Notes", "", true, 0))

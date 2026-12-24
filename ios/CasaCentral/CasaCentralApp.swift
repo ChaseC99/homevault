@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 @main
 struct CasaCentralApp: App {
@@ -30,7 +30,7 @@ struct CasaCentralApp: App {
         do {
             var testing = false
             #if DEBUG
-            testing = ProcessInfo.processInfo.arguments.contains("-testInventory")
+                testing = ProcessInfo.processInfo.arguments.contains("-testInventory")
             #endif
             storage = try Storage(InventoryV1.open(memory: testing))
         } catch { self.error = error.localizedDescription }

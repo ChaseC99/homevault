@@ -10,8 +10,11 @@ import SwiftUI
     func request() {
         pending = true
         manager.delegate = self
-        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
-        else { locate() }
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        } else {
+            locate()
+        }
     }
 
     private func locate() {
@@ -28,10 +31,16 @@ import SwiftUI
         Task { @MainActor in if self.pending { self.locate() } }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        Task { @MainActor in self.result = locations.last; self.pending = false }
+        Task { @MainActor in
+            self.result = locations.last
+            self.pending = false
+        }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.problem = error.localizedDescription; self.pending = false }
+        Task { @MainActor in
+            self.problem = error.localizedDescription
+            self.pending = false
+        }
     }
 }
 
