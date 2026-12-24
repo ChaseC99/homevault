@@ -1,0 +1,140 @@
+import SwiftUI
+import PhotosUI
+
+actor ThumbnailCache {
+    static let shared = ThumbnailCache()
+    private let folder = URL.cachesDirectory.appending(path: "Thumbnails")
+
+    func image(id: UUID, data: Data) -> CGImage? {
+        let url = folder.appending(path: "\(id)-480.jpg")
+        if let disk = try? Data(contentsOf: url), let cached = Original.thumbnail(disk, size: 480) { return cached }
+        guard let image = Original.thumbnail(data, size: 480) else { return nil }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? UIImage(cgImage: image).jpegData(compressionQuality: 0.84)?.write(to: url, options: .atomic)
+        return image
+    }
+
+    func remove(_ id: UUID) {
+        try? FileManager.default.removeItem(at: folder.appending(path: "\(id)-480.jpg"))
+    }
+}
+
+struct Thumbnail: View {
+    let asset: MediaAsset?
+    var symbol = "photo"
+    var side: CGFloat?
+    @State private var image: CGImage?
+    var body: some View {
+        Color.accentColor.opacity(0.09)
+            .aspectRatio(1, contentMode: .fit)
+            .frame(width: side, height: side)
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                } else {
+                    Image(systemName: symbol).font(.title3).foregroundStyle(.tint)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 11))
+            .accessibilityHidden(true)
+            .task(id: asset?.id) {
+                image = nil
+                guard let asset, asset.type != "com.adobe.pdf", let data = asset.originalData else { return }
+                let result = await ThumbnailCache.shared.image(id: asset.id, data: data)
+                if !Task.isCancelled { image = result }
+            }
+    }
+}
+
+struct Inspector: View {
+    @Environment(\.dismiss) private var dismiss
+    let asset: MediaAsset
+    @State private var scale = 1.0
+    @State private var initial = 1.0
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geo in
+                if let data = asset.originalData, let image = UIImage(data: data) {
+                    ScrollView([.vertical, .horizontal]) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .frame(width: geo.size.width * scale, height: geo.size.height * scale)
+                            .onTapGesture(count: 2) { scale = scale == 1 ? 3 : 1; initial = scale }
+                    }
+                    .simultaneousGesture(MagnifyGesture().onChanged { value in
+                        scale = min(12, max(1, initial * value.magnification))
+                    }.onEnded { _ in initial = scale })
+                } else {
+                    ContentUnavailableView("Original unavailable", systemImage: "photo.badge.exclamationmark")
+                }
+            }
+            .background(.black)
+            .toolbar {
+                Button("Zoom", systemImage: "plus.magnifyingglass") { scale = scale >= 8 ? 1 : scale * 2; initial = scale }
+                Button("Done") { dismiss() }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct RoomView: View {
+    let room: Room
+    @State private var capture: Role?
+    @State private var inspected: MediaAsset?
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(room.total.usd).font(.title.bold())
+                        Text("\(room.items.count) items · \(room.pending.count) unlabeled")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }.padding(.vertical, 4)
+                Button { capture = .item } label: {
+                    Label("Add Items", systemImage: "camera.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
+            }
+            Section("Room overviews") {
+                if !room.overviews.isEmpty { PhotoStrip(links: room.overviews) { inspected = $0 } }
+                Button("Add Overview", systemImage: "photo.badge.plus") { capture = .overview }
+            }
+            if !room.pending.isEmpty {
+                Section("Unlabeled") {
+                    PhotoStrip(links: room.pending) { inspected = $0 }
+                }
+            }
+        }
+        .navigationTitle(room.name)
+        .fullScreenCover(item: $capture) { role in CaptureView(room: room, role: role) }
+        .sheet(item: $inspected) { Inspector(asset: $0) }
+    }
+}
+
+extension Role: Identifiable { var id: String { rawValue } }
+
+struct PhotoStrip: View {
+    let links: [Assignment]
+    let open: (MediaAsset) -> Void
+    var body: some View {
+        ScrollView(.horizontal) {
+            LazyHStack {
+                ForEach(links) { link in
+                    Button {
+                        if let asset = link.asset { open(asset) }
+                    } label: {
+                        Thumbnail(asset: link.asset, side: 94)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("View photo \(link.sequence + 1)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+}
