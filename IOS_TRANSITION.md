@@ -1,8 +1,10 @@
 # Casa Central · Native iPhone and iPad transition
 
-**Can the organizer photograph a room quickly, come back later and label every photo with confidence?** Test that workflow first in Casa Central, a single SwiftUI app for **iPhone and iPad**. Keep building the rest of the app while the capture pilot is being tested.
+Casa Central is a home management app for homeowners and professional organizers. **Inventory is the first feature.** The person using the app controls the editable inventory for each home. An organizer can share a PDF with a client.
 
-[Milestones](#delivery-plan) · [Pilot walkthrough](#testflight-a-walkthrough) · [Device layouts](#proposed-experience) · [Workflow rules](#what-should-carry-over) · [Engineering](#engineering-approach) · [PDF checks](#report-acceptance) · [Rollout](#validation-and-rollout)
+**Can the organizer photograph a room quickly, come back later and label every photo with confidence?** Test that workflow first in a single SwiftUI app for **iPhone and iPad**. Keep building the rest of the inventory workflow during the pilot.
+
+[Milestones](#delivery-plan) · [Pilot walkthrough](#testflight-a-walkthrough) · [Device layouts](#proposed-experience) · [Workflow rules](#what-should-carry-over) · [Engineering](#engineering-approach) · [Storage](#local-storage) · [PDF checks](#report-acceptance) · [Rollout](#validation-and-rollout)
 
 ## Decisions
 
@@ -10,10 +12,10 @@
 | --- | --- |
 | Start fresh | The PWA contains only test data. The native app starts empty. Skip the IndexedDB exporter, importer and migration rehearsal. |
 | Support both devices from the first build | Test each milestone independently on a phone and a tablet. Both devices will eventually support the entire job. |
-| One property stays on one device | Choose the working device at the start of a job. Each device has its own properties and organizer settings. No account, sync, or editable handoff between devices. |
+| Keep each home on one device in v1 | Choose the working device at the start of a job. Use local SwiftData with iCloud sync off. No sign-in, developer-hosted database or editable handoff between devices. |
 | Redesign around native Apple controls | Preserve tasks and business rules. Replace the PWA's custom navigation and controls with standard system components. |
 | Keep the existing PDF design | Preserve the client-facing layout, full-resolution images and receipt pages. Redesign only the app interface. |
-| Defer backup and restore | Keep ordinary save, error recovery and upgrade tests. A shared PDF cannot restore an editable property. |
+| Defer in-app backup and restore | A PDF cannot restore an editable inventory. No custom archive format. JSON import and export can be considered separately later. |
 | Pilot before wider release | Measure the organizer's experience in a real workflow before investing in public distribution. |
 
 ## Delivery plan
@@ -22,7 +24,7 @@
 
 | Target | Build | Demonstrate |
 | --- | --- | --- |
-| Day 1 · First working path | Create the universal Xcode project, SwiftData models and file storage. Build native navigation, property and room setup, camera and photo import. Reuse the PWA fixtures for automated tests. | Save an original, quit, reopen offline and find it in the correct room. Run the same workflow in compact and wide layouts. |
+| Day 1 · First working path | Create the universal Xcode project, versioned local SwiftData store and image models. Build navigation, home and room setup, camera and photo import. Reuse the PWA fixtures for automated tests. | Save an original, quit, reopen offline and verify its bytes, room and position. Run in compact and wide layouts. |
 | Day 1 · **Capture pilot** | Add separate overview and item capture, zoom, thumbnails, single-photo naming, grouping, undo and draft autosave. | Run the [pilot walkthrough](#testflight-a-walkthrough). Preserve this working build as the first TestFlight candidate. |
 | Day 2 · Inventory and recognition | Complete property setup, location, covers, item editing, moves, search, filters, review, deletion and totals. Add receipt and serial recognition, multipage PDF import and preview. | Two units at $380 total $760. Failed recognition preserves the original. Undo, failed saves and deletion leave unrelated data intact. |
 | Day 2 · **Complete workflow** | Reproduce the report design, inclusion options, preview, Save to Files, print and share. Run the integrated app and fix failures. | Create a home offline, capture, label, review a receipt, then export and open the report. Compare the result with the [PDF checks](#report-acceptance). |
@@ -64,7 +66,7 @@ Use the working [PWA](README.md#workflow) at `e3c678e` and its tests for behavio
 
 | Workflow | Behavior to preserve | Reference |
 | --- | --- | --- |
-| Setup | Properties own client details, exterior photo, address and walkthrough dates. Keep optional GPS separate from the address and open Maps on request. Omit insurance fields. Keep organizer details for reports. | [Setup](src/components/Setup.tsx) |
+| Setup | A home can have an exterior photo, address, walkthrough dates and optional client details. Keep optional GPS separate from the address and open Maps on request. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
 | Rooms | Add numbered presets or custom rooms in order. Change the cover, rename, search, filter and sort. Confirm deletion by name and preserve files still used elsewhere. | [Inventory journeys](tests/e2e/inventory.spec.ts) |
 | Camera | Start from the current room, prompt for a room from a property, or show the full chooser elsewhere. Separate overview and item capture. Save each shot immediately. An unlabeled photo contributes no item or dollar value. | [Capture](src/components/Capture.tsx) |
 | Label | Tap a single photo for an editable draft. Multi-select to group, append or move photos. Undo restores capture order and retains entered details. Return to the room only once the final save succeeds. | [Labeling tests](tests/e2e/sorting.spec.ts) |
@@ -83,22 +85,44 @@ Keep the [web prototype](README.md#web-prototype) runnable with its existing bra
 
 | Area | Proposed implementation | Check before relying on it |
 | --- | --- | --- |
-| Inventory | [SwiftData](https://developer.apple.com/documentation/swiftdata) for local metadata. Version the schema from the start. Use stable IDs and explicit ordering for rooms, items, photo assignments and receipts. Store calendar dates without time-zone conversion. Derive totals and readiness. | Reopen a populated store after a schema upgrade. Equal capture timestamps must preserve order. |
+| Inventory | Use the [local SwiftData model](#local-storage). Store calendar dates without time-zone conversion. Derive totals and readiness. | Reopen a populated store after a schema upgrade. Equal capture timestamps must preserve order. |
 | User interface | Keep selection and draft state close to the relevant views. Use stable record IDs across compact and wide navigation. Serialize writes so an older autosave cannot undo a later explicit save. | Resize or navigate during a save. A failed save leaves the draft editable, including after an attempted sidebar change. |
-| Media | Store originals in Application Support. Keep relative paths in the database. Generate replaceable thumbnails with Image I/O and load them on demand. | Clear thumbnails and rebuild them. Galleries scroll without decoding all originals. Review [system backup behavior](https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup) separately from in-app sync. |
+| Media | Use SwiftData [external storage](https://developer.apple.com/documentation/swiftdata/schema/attribute/option/externalstorage) for image bytes. Generate replaceable thumbnails with Image I/O and load them on demand. | Clear the thumbnail cache and rebuild it. Measure memory while scrolling a gallery and exporting full-size images. |
 | Capture | Use [AVFoundation](https://developer.apple.com/documentation/avfoundation/photo-capture) for stills, PhotosPicker for library imports and Files for documents. Ask for access at point of use. | Check focus on a real serial label, orientation, zoom, permission denial, interruption and partial import retry on both device types. |
 | Recognition | Use [Vision](https://developer.apple.com/documentation/vision/recognizing-text-in-images) locally. Extract embedded PDF text where usable, otherwise recognize pages individually. Port the receipt and serial parsing rules to Swift. | Delayed results cannot overwrite manual edits. Failed reads leave the original available. |
 | Reports | Plan the page order from a saved inventory snapshot. Render to a temporary file with Core Graphics, preview with PDFKit and use the system share sheet. Keep large work off the main thread. | Verify the finished file before sharing. Cancellation or a storage failure leaves the inventory intact and removes partial output. |
 
+## Local storage
+
+Use one versioned SwiftData store per installation. Create the container in one place with `ModelConfiguration(cloudKitDatabase: .none)`. Keep iCloud and CloudKit capabilities off in v1. [System device backups](https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup) are a separate user setting.
+
+### What belongs to a home
+
+- **Home** is the top-level record. The pilot UI calls it a property. A homeowner can start with one home and skip client details. Organizers can manage several. Future warranties, maintenance history, projects, documents and service providers can link directly to a home. Add those models only when the features ship.
+- **Inventory** belongs to the home through rooms and items. An item can have receipts. Keep receipt text and recognition results separate from the original attachment. A room can have photographs before it has any items.
+- **MediaAsset** belongs to one home. Store a stable UUID, content type, capture time, dimensions and the original image bytes in `@Attribute(.externalStorage) var originalData: Data?`. This covers exterior photos, room overviews, item photos and receipt images. Preserve original quality and let SwiftData manage the backing files. Keep file paths out of the model.
+- **Photo assignments** link an asset to its role and display position. Keep capture sequence separate from display order. Grouping, moving, undoing or selecting a cover changes references without copying the image. Enforce same-home links on every write.
+- **Thumbnails** live in Caches, keyed by asset ID and size. Rebuild them from originals as needed. Load full image data only for tasks that need it, such as zoom, recognition or export. Render report PDFs to temporary storage.
+
 ### How to save a photograph safely
 
-The current [IndexedDB implementation](src/lib/db.ts) writes a record and its original in one transaction. Native files and database records have separate failure points.
+1. Reserve the capture ID, room, role and sequence at shutter time. Validate the original image. Serialize saves so rapid shots retain their intended order.
+2. Insert the asset, original data and assignment in one dedicated SwiftData context. Explicitly save before incrementing the saved count. Generate thumbnails after success.
+3. If the save fails, roll back that operation, keep the pending image available for retry and check its ID before retrying. On relaunch verify saved assets and report missing originals. A failed store read must never look like an empty home.
+4. Delete an asset through SwiftData only after confirming no remaining reference, undo operation or active export needs it. Never manipulate SwiftData’s backing files directly.
+5. Test interrupted saves, rapid capture, low storage, duplicate retries, relaunch and deletion with shared images. Run the [500- and 2,000-photo workloads](#proposed-workloads) on both device types.
 
-1. Record the intended room, photo type, sequence and stable ID with the pending capture. Write the original to a staging file, validate it and move it to its final location on the same volume.
-2. Commit the asset record and ordered assignment together. Count a shot as saved only after that commit succeeds. A thumbnail can be rebuilt later.
-3. If interrupted, reconcile unfinished writes at launch. Keep recoverable originals for retry and flag missing files. Never treat a failed database read as an empty inventory.
-4. On deletion, commit the record changes first. Remove files only after confirming no remaining record, pending undo or active export needs them. Retry interrupted cleanup.
-5. Test interruption before and after each step, a full disk, rapid taps and deletion of a room with shared assets.
+A local Mac check saved a sample JPEG and PNG, then reopened the store in a separate process. Both originals matched byte for byte and retained their home relationship. Capture performance and memory use on iPhone and iPad still need measurement.
+
+### Preparing for optional iCloud sync
+
+Follow [Apple’s SwiftData schema guidance](https://developer.apple.com/documentation/swiftdata/syncing-model-data-across-a-persons-devices) from the first version.
+
+- Give records stable UUIDs. Supply defaults or make attributes optional. Use optional relationships with explicit inverses. Validate required associations in the app and tolerate temporarily incomplete relationships when reading.
+- Avoid uniqueness constraints and the `.deny` delete rule. Persist ordering values and use the UUID to break ties deterministically. Version the schema and test migrations with populated stores and original images.
+- Keep storage configuration out of views. The first build must work in airplane mode without an iCloud account.
+
+**Later**, target the [user’s private CloudKit database](https://developer.apple.com/documentation/cloudkit/ckcontainer/privateclouddatabase) for their own iPhone, iPad and potentially Mac. Before activation, validate the CloudKit schema and test enabling sync on devices that already hold inventories. Cover duplicate prevention, conflicting edits, propagated deletions, account changes, exhausted quota and images arriving after item records. Warn before exporting a report with missing evidence.
 
 ## Report acceptance
 

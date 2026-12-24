@@ -4,17 +4,17 @@ Use the [iOS transition plan](../IOS_TRANSITION.md) for the current iPhone and i
 
 ## 1. What we're building
 
-Casa Central is an offline inventory app for **professional home organizers**. The organizer visits client homes, photographs everything, and later sits with the client to attach receipts and details. The result is a **claim-ready PDF** the client can hand to their insurance agent after a flood, fire, earthquake or other loss.
+Casa Central is a home management app for homeowners and professional organizers. The first feature is an offline inventory. Homeowners can document their own belongings. In the professional workflow, an organizer photographs each room, reviews items and receipts with the client and shares a claim-ready PDF.
 
-- **User:** the organizer, and only the organizer. They manage many client properties.
-- **Clients never use the app.** They only receive the PDF.
-- **Must work fully offline.** Homes often have poor or no signal. Nothing in the app may require internet.
+- The app user controls the editable inventory for one or more homes.
+- An organizer shares the PDF with a client. The client receives no access to the organizer’s records.
+- Capture, labeling, receipt recognition and PDF generation must work offline.
 
 ## 2. Product decisions (settled — do not change without asking)
 
 | Decision | Detail |
 |---|---|
-| Properties are the top level | No "Client" grouping above properties. Client info lives on the property. |
+| Homes are the top level | The pilot calls a home a property. Client details are optional. Inventory is the first feature attached to the home. |
 | Offline-first, on-device only | Keep each property on one iPhone or iPad. Store the inventory, read receipts and generate PDFs on that device. Sync and in-app backup are out of scope for v1. |
 | Receipts are read automatically | When a receipt is scanned, extract **price, date, store** on-device (OCR) and pre-fill the fields. The organizer reviews/corrects. |
 | Client gets the PDF only | No client accounts, logins or sharing portal. |
@@ -25,8 +25,8 @@ Casa Central is an offline inventory app for **professional home organizers**. T
 
 Build Casa Central as one native SwiftUI app for iPhone and iPad. The [engineering plan](../IOS_TRANSITION.md#engineering-approach) covers storage, capture, recognition and reports.
 
-- Store inventory records locally with SwiftData.
-- Keep full-resolution photos on the device so serial numbers stay legible. Reference the files from the database and generate thumbnails.
+- Follow the [local storage design](../IOS_TRANSITION.md#local-storage). Keep iCloud sync disabled in v1 and use a versioned SwiftData model compatible with future private sync.
+- Store full-resolution image data on `MediaAsset` with `@Attribute(.externalStorage)`. Keep thumbnails in a rebuildable cache.
 - Use Vision to read receipts and serial numbers offline.
 - Generate US Letter PDFs (8.5 × 11 in) on the device.
 - Use the system share sheet for AirDrop, printing, saving to Files and email when online.
@@ -71,7 +71,7 @@ Property
               notes
 ```
 
-Photo: `id, filePath, thumbnailPath, capturedAt, width, height`.
+Photo references use the asset ID. SwiftData manages the original image bytes.
 
 Derived values (compute, don't store): item counts, "needs details" counts, room and property purchase totals, unsorted photo counts.
 
@@ -181,11 +181,11 @@ Cover rule: `Room.coverPhoto` defaults to `roomPhotos[0]`; the organizer can pic
 
 ## 8. Out of scope for v1
 
-Cloud sync/backup, client logins, replacement-cost estimates, client grouping, multiple organizers sharing a property, automatic photo grouping (AI), video capture.
+Cloud sync, in-app backup and restore, proprietary archives, client logins, replacement-cost estimates, client grouping, multiple organizers sharing a property, automatic photo grouping (AI), video capture.
 
 ## 9. Suggested build order
 
-1. Data model + local persistence + photo file storage.
+1. Home and inventory models, local SwiftData persistence and original image storage.
 2. Properties → Property → Add rooms.
 3. Camera (room overview / items modes).
 4. Sort photos → items.

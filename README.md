@@ -1,10 +1,12 @@
 # Casa Central
 
-Casa Central helps professional home organizers photograph a home, label items and review receipts with the client. Organizers can complete the inventory and generate a PDF offline.
+Casa Central is a home management app for homeowners and professional organizers. Inventory is the first feature. Users can photograph rooms, label items, record purchases and generate a PDF offline. An organizer can manage several homes and share a report with each client while keeping the editable inventory private.
 
 ## Native iPhone and iPad app
 
-The [iOS transition plan](IOS_TRANSITION.md) outlines one SwiftUI app for both devices. The first pilot will test whether an organizer can photograph a room, reopen it offline and label the photos later. Each property stays on the device where it was created.
+The [iOS transition plan](IOS_TRANSITION.md) outlines one SwiftUI app for both devices. The first pilot tests whether an organizer can photograph a room, reopen it offline and label the photos later.
+
+The [storage design](IOS_TRANSITION.md#local-storage) uses a local SwiftData store with a home as the top-level record and `@Attribute(.externalStorage)` for original images. Each device has its own inventory in v1. The model leaves room for optional private iCloud sync later.
 
 ## Web prototype
 
