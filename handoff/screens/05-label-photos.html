@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Sort photos into items</title>
+<title>Label photos</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -24,7 +24,7 @@ button{font:inherit;cursor:pointer}
       <a href="Room.dc.html" style="font-size: 15px; font-weight: 600; min-height: 44px; display: flex; align-items: center">Done</a>
     </div>
     <div style="display: flex; flex-direction: column; gap: 2px">
-      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">Sort photos</h1>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">Label photos</h1>
       <span style="font-size: 13px; color: #5F5B53">Tap the photos that show the same thing, then Make item. <strong style="font-weight: 600; color: #1B1A17">{{ unsortedLabel }}</strong></span>
     </div>
 
@@ -81,7 +81,7 @@ var n = s.selected.length;
 return {
 photos: photos,
 items: s.items.map(function (it, i) { return { label: 'Item ' + (i + 1) + ' · ' + it + (it === 1 ? ' photo' : ' photos') }; }),
-unsortedLabel: s.unsorted.length + ' left to sort.',
+unsortedLabel: s.unsorted.length + ' left to label.',
 selectedLabel: n === 0 ? 'Select photos' : n + (n === 1 ? ' photo selected' : ' photos selected'),
 ctaBg: n === 0 ? '#A9A396' : '#2E5E4E',
 makeItem: function () {

@@ -15,11 +15,17 @@ Use screens 01–09 to understand the organizer’s tasks and the content on eac
 | 02-property.html | Property cover + rooms |
 | 03-add-rooms.html | Add rooms (auto-numbered) |
 | 04-camera.html | Camera (room overview / items) |
-| 05-sort-photos.html | Sort photos into items |
-| 06-room.html | Room (populated, cover photo header) |
+| 05-label-photos.html | Label photos (make items) |
+| 06-room.html | Room (populated: cover, Overview / Items sections) |
 | 06a-room-empty.html | Room (empty, nothing photographed yet) |
 | 07-details-session.html | Details session with client + receipts |
 | 08-item-record.html | Item record |
 | 09-build-report.html | Build report |
 | 10-pdf-cover-page.html | PDF cover page |
 | 11-pdf-room-page.html | PDF room page |
+| 12-pdf-item-page-1-landscape.html | PDF item page, landscape photo 1 |
+| 12-pdf-item-page-1-portrait.html | PDF item page, one portrait centred |
+| 12-pdf-item-page-2-portraits.html | PDF item page, two portraits side by side |
+| 12-pdf-item-page-portrait-receipt.html | PDF item page, portrait + receipt (item fits on one page) |
+| 12b-pdf-more-photos-landscape.html | PDF more photos, two landscape stacked |
+| 12b-pdf-more-photos-side-by-side.html | PDF more photos, portrait + receipt side by side |

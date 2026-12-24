@@ -19,7 +19,7 @@ Casa Central is a home management app for homeowners and professional organizers
 | Receipts are read automatically | When a receipt is scanned, extract **price, date, store** on-device (OCR) and pre-fill the fields. The organizer reviews/corrects. |
 | Client gets the PDF only | No client accounts, logins or sharing portal. |
 | No replacement cost | Do not collect or show replacement cost anywhere. The insurer handles it. Report shows purchase prices only. |
-| Shoot now, sort later | The camera does no naming or grouping. Photos are sorted into items afterwards (see §5). |
+| Shoot now, label later | The camera does no naming or grouping. Photos are labelled into items afterwards (see §5). The app's word for this step is **Label** (never "sort"). |
 
 ## 3. Platform
 
@@ -54,8 +54,8 @@ Property
                          Patio / Yard, Custom)
         roomPhotos[]    (wide overview shots, ordered)
         coverPhotoId    (optional; defaults to roomPhotos[0], shown as the room header)
-        unsortedPhotos[] (item photos not yet assigned to an item, in capture order)
-        └── Item (many, created during Sort)
+        unlabeledPhotos[] (item photos not yet assigned to an item, in capture order)
+        └── Item (many, created during Label)
               id
               photos[]  (1..N, ordered; first is the thumbnail)
               status    (needsDetails | complete)
@@ -73,7 +73,7 @@ Property
 
 Photo references use the asset ID. SwiftData manages the original image bytes.
 
-Derived values (compute, don't store): item counts, "needs details" counts, room and property purchase totals, unsorted photo counts.
+Derived values (compute, don't store): item counts, "needs details" counts, room and property purchase totals, unlabeled photo counts.
 
 **Room naming rule:** when adding a room of a type that already exists, auto-number it. First Bedroom is "Bedroom" (or the user can rename it, e.g. "Primary Bedroom"); the next is "Bedroom 2", then "Bedroom 3", etc. Number = existing count of that type + 1.
 
@@ -81,7 +81,7 @@ Derived values (compute, don't store): item counts, "needs details" counts, room
 
 1. **Set up** — create a property (cover photo + client/insurance info), add rooms.
 2. **Capture (in the home, fast, no typing)** — in each room: add room overview photos and add items (shoot everything). No naming, no grouping. There is no separate "walkthrough" mode; the app only talks about *room overview* and *items*.
-3. **Sort (later, anywhere)** — in each room, tap the unsorted photos that show the same thing → "Make item". Repeat until no unsorted photos remain. New items start as `needsDetails`.
+3. **Label (later, anywhere)** — in each room, tap the unlabeled photos that show the same thing → "Make item". Repeat until no unlabeled photos remain. New items start as `needsDetails`.
 4. **Details session (with the client and their receipts)** — go through the room's `needsDetails` items one at a time. Scan the receipt → price/date/store are pre-filled → fill brand, model/serial, quantity, condition → "Save & next item". Item becomes `complete`.
 5. **Report** — generate the PDF for a property and share it.
 
@@ -109,22 +109,26 @@ These descriptions follow the [original mockups](screens/README.md). For native 
 ### 04 · Camera
 - Full-screen camera. Top: Done, current room picker, "On phone" indicator.
 - Big shutter. Below it a two-way switch: **Room · N** / **Items · N** (counts of photos taken in each mode).
-- Strip of recent thumbnails. Hint text: room mode "Wide shots of the whole room"; items mode "Shoot every item. Sort them later."
+- Strip of recent thumbnails. Hint text: room mode "Wide shots of the whole room"; items mode "Shoot every item. Label them later."
 - No naming, no item grouping, no extra prompts. Photos save immediately to the device.
 
-### 05 · Sort photos
-- Grid of the room's unsorted item photos in capture order. Tap to select (checkmark + border).
-- Bottom bar: "N photos selected" + **Make item** (disabled when nothing selected). Creating an item removes those photos from the unsorted grid and shows the new item as a chip ("Item 1 · 3 photos").
-- "N left to sort" counter.
+### 05 · Label photos
+- Grid of the room's unlabeled item photos in capture order. Tap to select (checkmark + border).
+- Bottom bar: "N photos selected" + **Make item** (disabled when nothing selected). Creating an item removes those photos from the unlabeled grid and shows the new item as a chip ("Item 1 · 3 photos").
+- "N left to label" counter.
 
 ### 06 · Room (`06-room.html` populated, `06a-room-empty.html` empty)
 Goal: the items list gets most of the screen. No large capture cards on this page — the camera already has the Room / Items switch.
 
 **Populated**
-- **Cover header (~196 pt):** the room's first overview photo, full-bleed, with a dark gradient. On top: back to property (left), **•••** menu (Rename, Change cover, Delete). Bottom-left: room name + "18 items · $9,870 documented" in white.
-- **Overview strip:** "Overview · N", one row of 56 pt thumbnails (the cover one ringed in accent and labelled "Cover"), ending in a dashed **+** tile that opens the camera in Room mode. Stays one row tall; scrolls sideways if needed.
-- **To-do card:** slim 46 pt rows — "23 photos to sort → Sort" and "5 items need details → Start" (details session). Hide each row when its count is 0; hide the card when both are 0.
-- **Items list:** needs-details first, with a badge; complete items show brand/receipt status and price.
+Two clearly separate sections: **Overview** and **Items**.
+- **Cover header (~180 pt):** the room's cover photo (default: first overview shot), full-bleed, with a dark gradient. On top: back to property (left), **•••** menu (Rename, Change cover, Delete). Bottom-left: room name + "18 items · $9,870 documented" in white.
+- **Overview section:** a white card (radius 16, `line` border, 20 pt side margin). Header row: house icon (accent) + "Room overview" (15/600) + "4 photos" (muted) on the right. Below it, one row of 52 pt thumbnails (cover ringed in accent, labelled "Cover"), ending in a dashed **+** tile (camera in Room mode).
+- **Divider:** 8 pt full-width band (`#E9E5DC`) between the two sections.
+- **Items section:** heading "Items" with "18 · $9,870" on the right. Then, in order:
+  - **Unlabeled card** (only if > 0): dashed accent-soft border, a small overlapping stack of unlabeled photo thumbnails, "23 unlabeled", **Label** button → Label photos screen.
+  - **Filter chips:** "All 18" / "Needs details 5" (filters the list), and a **Start details ›** link (details session) on the right. Hide the needs-details chip and link when 0.
+  - **Items list:** needs-details first, with a badge; complete items show brand/receipt status and price.
 - **Tab bar:** the center camera button is labelled with the room name and opens the camera for this room (Items mode, or Room mode if there are no overview shots yet).
 
 **Empty (no photos yet)** — same layout as populated, so nothing jumps when the first photo arrives:
@@ -154,27 +158,56 @@ Cover rule: `Room.coverPhoto` defaults to `roomPhotos[0]`; the organizer can pic
 ### 09 · Build report
 - Property picker.
 - Warning if items still need details ("They'll appear with photos only") with a link to finish.
-- Include toggles: Cover page, Room photos, Item photos, Receipts appendix.
+- Include toggles: Cover page, Room photos, Item photos, Receipts (shown with each item).
 - **Generate PDF**. Notes: "made on this phone, no internet needed"; "Share by AirDrop or print anytime · email when you have signal".
 
 ### 10 · PDF page 1 — cover
-- Title "Personal property inventory", property name, generated date.
+- Property name (large) and generated date. No "Personal property inventory" label.
 - Exterior photo.
-- Four blocks: Policyholder (name, phone, email), Insured property (address), Insurance (insurer, policy #, agent name + phone), Inventory taken (dates, prepared by organizer + business).
+- Three blocks in one row: **Homeowner** (name, phone, email), **Property address**, **Inventory taken** (dates, prepared by organizer + business). No insurance block.
 - Summary by room table: Room · Items · Purchase total, with a Total row.
-- Footer: disclaimer line + "Page X of Y".
+- Footer: "Purchase prices from receipts or owner records." + "Page X of Y".
 
 ### 11 · PDF room pages
-- One section per room (continues across pages): room name, item count, room total.
+- One section per room (continues across pages, with no "continued" line): room name, item count, room total.
 - Room photos row.
-- Item table: Photo · Item (name + brand/model · condition) · Serial # · Qty · Purchased (date) · Price · Receipt (code like A-1, or "None").
-- Receipts appendix at the end: one receipt per page, labelled with its code.
+- Item table: Photo · Item (name only) · Qty · Purchased (date) · Price · Receipt ("Yes" or "None"). Brand, condition and serial # are on the item pages, not in this table.
+- Footer: "Photos and receipts for each item are on the pages after this table." + "Page X of Y".
+
+### 12 · PDF item pages (`12-pdf-item-page-*.html`, `12b-pdf-more-photos-*.html`)
+Each item gets its own pages, placed right after its room's table and in the same order as the table. There is **no receipts appendix**: receipt images print with the item's photos, and their data (store, date, price) is listed only once, under Purchase on the item's first page.
+
+**First page: always the same layout.**
+- Header: "Room · Item N of M", the item name, and the purchase price on the right.
+- **Photo slot:** full content width with a 4:3 (landscape) shape, on the mat. What goes in it:
+  - photo 1 is landscape → it fills the slot.
+  - photo 1 is portrait and photo 2 is not portrait → photo 1 alone, centred.
+  - photos 1 and 2 are both portrait → side by side at equal height.
+  - the item has exactly one photo (portrait) and one receipt → photo and receipt side by side. Everything then fits on one page.
+- **Below the slot, three columns:**
+  - **Purchase:** price, date, store, receipt ("With photos" / "Shown above" / "None").
+  - **Identification:** category, brand, model, serial #, quantity.
+  - **Condition & notes.**
+- Empty fields show "—". A note line names what follows, e.g. "Next pages: 4 more photos and 1 receipt, two per page".
+
+**More-photos pages: two images per page.**
+- Take the remaining photos in order, then the receipt images, two at a time.
+- If both are portrait (receipts count as portrait), put them side by side at the full page height. Otherwise stack them, each in half the page height.
+- Images are never cropped. When images placed together have different shapes, scale them to the same height.
+- One image left over at the end gets a page to itself, as large as the page allows.
+- Caption under each slot, e.g. "Photo 5 of 5 · Receipt 1 of 1". No receipt data on these pages.
+
+**Full-resolution images:** embed every photo and receipt at its original pixel size, then scale it down to fit its box on the page. Zooming in shows full detail (serial labels, small print).
+- Never crop. Fit each image inside a light mat (`bg` #F5F3EE, `divider` border, 6 pt padding).
+- Do not recompress. If files get too large to email, a "Smaller file (for email)" export option can come later; the default stays full resolution.
+
+**Dates in the PDF are MM-DD-YYYY** (e.g. 03-14-2024), everywhere: generated date, inventory dates, purchase dates.
 
 ## 7. States to handle
 
 - Property with no rooms; room with no photos ("Not photographed yet").
-- Room with unsorted photos but no items; all photos sorted (hide Sort card).
-- Item without receipt (show "None" in PDF, "No receipt" in app).
+- Room with unlabeled photos but no items; all photos labelled (hide the Unlabeled card).
+- Item without receipt (show "None" in the room table and on the item page, "No receipt" in the app).
 - Receipt OCR fails or is partial: leave fields empty, keep the image.
 - Report generated while items need details: include them with photos and whatever fields exist.
 - Low storage on device: warn before the camera starts.
@@ -188,7 +221,7 @@ Cloud sync, in-app backup and restore, proprietary archives, client logins, repl
 1. Home and inventory models, local SwiftData persistence and original image storage.
 2. Properties → Property → Add rooms.
 3. Camera (room overview / items modes).
-4. Sort photos → items.
+4. Label photos → items.
 5. Details session + item record + receipt scan with on-device OCR.
-6. PDF generation + share.
+6. PDF generation (cover, room pages, item pages with their receipts; full-resolution images) + share.
 7. Offline audit: run the whole flow in airplane mode.
