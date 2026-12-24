@@ -20,18 +20,20 @@ Casa Central is a home management app for homeowners and professional organizers
 
 ## Delivery plan
 
-**Target a one-to-two-day AI-led sprint for the full native implementation.** Aim for a working capture and labeling build on day one and an integrated build covering the PWA workflows by the end of day two. Check progress against running software at each step. The target assumes the existing workflows and report design stay fixed. Device testing, fixes and external TestFlight review may extend beyond the sprint.
+**AI builds continuously. Each milestone describes a workflow the running app must demonstrate.** Build a small change, run the relevant tests, fix failures and continue with the next available task. Prioritize reliable photo capture and labeling so the organizer can try it while the rest of the app takes shape.
 
-| Target | Build | Demonstrate |
+| Milestone | Build | Demonstrate |
 | --- | --- | --- |
-| Day 1 · First working path | Create the universal Xcode project, versioned local SwiftData store and image models. Build navigation, home and room setup, camera and photo import. Reuse the PWA fixtures for automated tests. | Save an original, quit, reopen offline and verify its bytes, room and position. Run in compact and wide layouts. |
-| Day 1 · **Capture pilot** | Add separate overview and item capture, zoom, thumbnails, single-photo naming, grouping, undo and draft autosave. | Run the [pilot walkthrough](#testflight-a-walkthrough). Preserve this working build as the first TestFlight candidate. |
-| Day 2 · Inventory and recognition | Complete property setup, location, covers, item editing, moves, search, filters, review, deletion and totals. Add receipt and serial recognition, multipage PDF import and preview. | Two units at $380 total $760. Failed recognition preserves the original. Undo, failed saves and deletion leave unrelated data intact. |
-| Day 2 · **Complete workflow** | Reproduce the report design, inclusion options, preview, Save to Files, print and share. Run the integrated app and fix failures. | Create a home offline, capture, label, review a receipt, then export and open the report. Compare the result with the [PDF checks](#report-acceptance). |
+| 1. Save a photo offline | Create the universal Xcode project, versioned SwiftData store and image models. Build navigation, home and room setup, camera capture and photo import. | Save an original, quit, reopen offline and verify its bytes, room and position. Run in compact and wide layouts. |
+| 2. Capture and label a room | Separate overview and item photos. Add zoom, thumbnails, single-photo naming, grouping, undo and draft autosave. | Run the [pilot walkthrough](#testflight-a-walkthrough) on iPhone and iPad. Preserve this build as the first TestFlight candidate. |
+| 3. Manage inventory | Complete property setup, location, covers, item editing, moves, search, filters, review, deletion and totals. | Two units at $380 total $760. Moving an item preserves its receipts. Undo, failed saves and deletion leave unrelated data intact. |
+| 4. Review receipts and serial numbers | Add on-device text recognition, multipage PDF import and preview. Present suggestions for review. | Failed recognition preserves the original. Late results leave manual edits intact. |
+| 5. Deliver the client report | Reproduce the existing PDF design, inclusion options, preview, Save to Files, print and share. | Create a home offline, capture, label, review a receipt, then export and open the report. Compare the result with the [PDF checks](#report-acceptance). |
+| 6. Validate for wider release | Test realistic inventories on both device types, fix defects and repeat affected workflows. | Record recovery, memory use and export results for the [proposed workloads](#proposed-workloads). Review the organizer’s feedback and measured limits before deciding how to distribute the app. |
 
-**How to keep the sprint moving.** Use the existing TypeScript rules, synthetic receipts and 16-page report as inputs for Swift tests. Once the inventory model is stable, exercise OCR and PDF generation with those fixtures independently of camera access. Build the UI directly in SwiftUI previews and the simulator. Keep the capture pilot available while integrating the remaining features.
+**Keep independent work moving.** Use the existing TypeScript rules, synthetic receipts and 16-page report as inputs for Swift tests. Once the inventory model is stable, test recognition and PDF generation independently of camera access. Use SwiftUI previews and the simulator to check both layouts.
 
-**What counts as complete.** At each checkpoint record which workflows pass in the simulator, which pass on physical devices, and which still need work. Submit the capture build as soon as the walkthrough, signing and release checks are ready. Continue implementation during review. If a large export fails or hardware is unavailable, record the exact gap and keep the working pilot available. Confirm scale with the [proposed workloads](#proposed-workloads) before promising support for large homes.
+**Track verification separately.** At each milestone, record what passed in the simulator, what passed on physical devices and what remains unverified. If hardware, signing or external review is pending, record the gap and continue with work that does not depend on it. Submit the capture pilot once the walkthrough, signing and release checks pass. Keep that build available while integrating the remaining features.
 
 ### TestFlight A walkthrough
 
@@ -155,10 +157,10 @@ Use varied, full-resolution photos for load tests. Repeating one small fixture u
 
 - [ ] **At setup** check the availability of **Casa Central** in App Store Connect, confirm the signing team and choose a stable bundle ID. Identify a real phone and tablet for testing. Record OS versions and free space. Keep sensitive inventory out of fixtures, screenshots and logs.
 - [ ] **Before each submission** run Swift unit and UI tests for the delivered workflows. Use deterministic camera and OCR test inputs in automation, then exercise real capture, offline recognition where applicable, interrupted saves, window resizing and upgrades on physical devices. Retain an older populated test store for migration checks.
-- [ ] **For the organizer** distribute privately. If the organizer is an external tester, create the internal group first, then an external group, supply beta review notes and invite by email after approval. Allow time for [Apple’s first external build review](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/). Schedule a replacement before the [90-day build limit](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/).
+- [ ] **For the organizer** distribute privately. If the organizer is an external tester, create the internal group first, then an external group, supply beta review notes and invite by email after [Apple’s first external build review](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/). Replace the build before [it expires](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/).
 - [ ] **If a build fails** pause new testing on that build. Preserve the installed data and issue an update with a tested repair. Avoid uninstalling or downgrading a populated store. The PWA remains available for comparison, with no access to native records.
 - [ ] **At the pilot review** compare the two device walkthroughs, measured job sizes, report examples and open defects. Decide how to distribute the next release. Leave the PWA and its hosting unchanged until that decision.
 
-## First working session
+## Where to start
 
 Build the smallest working path from an empty property to a saved photo that survives relaunch. Use SwiftUI previews to inspect the room when empty, captured but unlabeled, and partially labeled on both devices. Walk through the shutter, Done, group and undo actions in the running app and adjust control placement from that review.
