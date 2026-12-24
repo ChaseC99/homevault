@@ -4,13 +4,13 @@ Casa Central is a home management app for homeowners and professional organizers
 
 ## Native iPhone and iPad app
 
-The [iOS transition plan](IOS_TRANSITION.md) outlines one SwiftUI app for both devices. The first pilot tests whether an organizer can photograph a room, reopen it offline and label the photos later.
+Open the [native Xcode project](ios/CasaCentral.xcodeproj) and follow the [run and test guide](ios/README.md). The [iOS transition plan](IOS_TRANSITION.md) covers the shared SwiftUI app for both devices. The first pilot tests whether an organizer can photograph a room, reopen it offline and label the photos later.
 
 The [storage design](IOS_TRANSITION.md#local-storage) uses a local SwiftData store with a home as the top-level record and `@Attribute(.externalStorage)` for original images. Each device has its own inventory in v1. The model leaves room for optional private iCloud sync later.
 
 ## Web prototype
 
-The runnable app in this repository is the progressive web app (PWA). It keeps its existing branding, local storage and deployment address during the transition. The instructions below apply to the web prototype.
+The existing progressive web app (PWA) remains runnable separately. It keeps its existing branding, local storage and deployment address during the transition. The instructions below apply to the web prototype.
 
 ### Run
 
