@@ -12,6 +12,9 @@ final class CasaCentralUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 6), "\(name) missing\n\(app.debugDescription)")
             button.tap()
         }
+        if !app.buttons["New Property"].firstMatch.waitForExistence(timeout: 3) && app.buttons["Show Sidebar"].exists {
+            tap("Show Sidebar")
+        }
         tap("New Property")
         let field = app.textFields["Property name"]
         field.tap()
@@ -38,5 +41,20 @@ final class CasaCentralUITests: XCTestCase {
         name.typeText("Lamp")
         tap("Save")
         XCTAssertTrue(app.staticTexts["1 item · 1 unlabeled"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("Room")
+        tap("Reports")
+        let property = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Garden House")).firstMatch
+        XCTAssertTrue(property.waitForExistence(timeout: 4), app.debugDescription)
+        property.tap()
+        tap("Generate PDF")
+        XCTAssertTrue(app.buttons["Save to Files"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+        captureScreen("Report")
+    }
+
+    private func captureScreen(_ title: String) {
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = title
+        image.lifetime = .keepAlways
+        add(image)
     }
 }

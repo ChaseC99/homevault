@@ -2,12 +2,22 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
+    var body: some View {
+        TabView {
+            Tab("Properties", systemImage: "house") { PropertiesView() }
+            Tab("Reports", systemImage: "doc.richtext") { ReportsView() }
+        }
+    }
+}
+
+struct PropertiesView: View {
     @Query(sort: \Home.created, order: .reverse) private var homes: [Home]
     @State private var propertyID: UUID?
     @State private var roomID: UUID?
     @State private var search = ""
     @State private var adding = false
     @State private var settings = false
+    @State private var columns = NavigationSplitViewVisibility.all
     @State private var column = NavigationSplitViewColumn.sidebar
 
     private var home: Home? { homes.first { $0.id == propertyID } }
@@ -16,7 +26,7 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $column) {
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $column) {
             List(filtered, selection: $propertyID) { property in
                 NavigationLink(value: property.id) {
                     PropertyRow(home: property)
@@ -47,13 +57,23 @@ struct ContentView: View {
                         .keyboardShortcut("n")
                 }
             }
-            .onChange(of: propertyID) { roomID = nil }
+            .onChange(of: propertyID) {
+                roomID = nil
+                if propertyID != nil { columns = .doubleColumn }
+            }
         } content: {
             if let home {
                 RoomList(home: home, selection: $roomID)
                     .id(home.id)
             } else {
-                ContentUnavailableView("Select a property", systemImage: "house")
+                ContentUnavailableView {
+                    Label("Properties", systemImage: "house")
+                } description: {
+                    Text(homes.isEmpty ? "Create a property to start your inventory." : "Choose a property from the sidebar.")
+                } actions: {
+                    Button("Add Property", systemImage: "plus") { adding = true }.buttonStyle(.borderedProminent)
+                    if !homes.isEmpty { Button("Show Properties") { columns = .all } }
+                }
             }
         } detail: {
             if let room = home?.rooms.first(where: { $0.id == roomID }) {

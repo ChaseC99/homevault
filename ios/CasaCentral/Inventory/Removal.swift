@@ -12,7 +12,7 @@ extension Storage {
 
     func remove(_ links: [Assignment], then finish: () -> Void = {}) throws {
         let removing = Set(links.map(\.id))
-        let candidates = Set(links.compactMap(\.asset))
+        let candidates = Dictionary(grouping: links.compactMap(\.asset), by: \.id).values.compactMap(\.first)
         var retired = [UUID]()
         try write {
             for link in links {
