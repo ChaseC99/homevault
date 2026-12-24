@@ -25,5 +25,18 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 saved"].waitForExistence(timeout: 4))
         tap("Done")
         XCTAssertTrue(app.staticTexts["0 items · 2 unlabeled"].firstMatch.waitForExistence(timeout: 4))
+        tap("Select")
+        tap("Select photo 2")
+        XCTAssertTrue(app.buttons["Group as One Item"].isEnabled, app.debugDescription)
+        tap("Select photo 1")
+        tap("Group as One Item")
+        tap("Undo Grouping")
+        tap("Label photo 1")
+        let name = app.textFields["Item name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Lamp")
+        tap("Save")
+        XCTAssertTrue(app.staticTexts["1 item · 1 unlabeled"].firstMatch.waitForExistence(timeout: 5))
     }
 }

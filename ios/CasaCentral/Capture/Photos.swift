@@ -36,6 +36,7 @@ struct Thumbnail: View {
                 }
             }
             .clipShape(.rect(cornerRadius: 11))
+            .contentShape(.rect)
             .accessibilityHidden(true)
             .task(id: asset?.id) {
                 image = nil
@@ -79,7 +80,10 @@ struct Inspector: View {
 }
 
 struct RoomView: View {
+    @Environment(Storage.self) private var storage
+    @State private var error: String?
     let room: Room
+    @State private var group: Grouping?
     @State private var capture: Role?
     @State private var inspected: MediaAsset?
 
@@ -89,7 +93,7 @@ struct RoomView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(room.total.usd).font(.title.bold())
-                        Text("\(room.items.count) items · \(room.pending.count) unlabeled")
+                        Text("\(room.items.count) \(room.items.count == 1 ? "item" : "items") · \(room.pending.count) unlabeled")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -105,14 +109,26 @@ struct RoomView: View {
                 Button("Add Overview", systemImage: "photo.badge.plus") { capture = .overview }
             }
             if !room.pending.isEmpty {
-                Section("Unlabeled") {
-                    PhotoStrip(links: room.pending) { inspected = $0 }
-                }
+                Labels(room: room, group: $group)
+            }
+            if !room.items.isEmpty {
+                ItemList(room: room)
             }
         }
         .navigationTitle(room.name)
+        .toolbar { RoomTools(room: room) }
+        .problem($error)
+        .sheet(item: $group) { grouping in ItemEditor(item: grouping.item, grouping: grouping) }
         .fullScreenCover(item: $capture) { role in CaptureView(room: room, role: role) }
-        .sheet(item: $inspected) { Inspector(asset: $0) }
+        .sheet(item: $inspected) { asset in
+            Inspector(asset: asset)
+                .safeAreaInset(edge: .bottom) {
+                    Button("Set as Room Cover") {
+                        do { try storage.write { room.coverID = asset.id }; inspected = nil }
+                        catch { self.error = error.localizedDescription }
+                    }.buttonStyle(.borderedProminent)
+                }
+        }
     }
 }
 

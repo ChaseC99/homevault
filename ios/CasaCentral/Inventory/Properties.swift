@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import CoreLocation
 
 struct PropertyForm: View {
     @Environment(Storage.self) private var storage
@@ -8,6 +10,14 @@ struct PropertyForm: View {
     var home: Home?
     var saved: (UUID) -> Void
     @State private var name = ""
+    @State private var start = ""
+    @State private var end = ""
+    @State private var location = LocationRequest()
+    @State private var picked: PhotosPickerItem?
+    @State private var photo: Original?
+    @State private var clearCover = false
+    @State private var loading = false
+    @State private var deleting = false
     @State private var address = ""
     @State private var client = ""
     @State private var email = ""
@@ -23,14 +33,54 @@ struct PropertyForm: View {
                 } footer: {
                     if first { Text("Properties don’t sync between devices.") }
                 }
+                Section("Exterior") {
+                    if let data = photo?.data ?? (clearCover ? nil : home?.cover?.originalData),
+                       let image = Original.thumbnail(data, size: 640) {
+                        Image(decorative: image, scale: 1).resizable().scaledToFit().frame(maxHeight: 150)
+                        Button("Remove Photo", role: .destructive) { photo = nil; picked = nil; clearCover = true }
+                    }
+                    PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
+                        Label("Choose Photo", systemImage: "photo")
+                    }.disabled(loading)
+                }
+                Section("Walkthrough") {
+                    CalendarField(label: "Start date", value: $start)
+                    CalendarField(label: "End date", value: $end)
+                }
+                LocationSection(request: location)
                 Section("Client · Optional") {
                     TextField("Client name", text: $client)
                     TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(.emailAddress)
                     TextField("Phone", text: $phone).keyboardType(.phonePad)
                 }
+                if let home {
+                    Button("Delete Property", role: .destructive) { deleting = true }
+                        .modifier(DeleteConfirmation(name: home.name, showing: $deleting) {
+                            try storage.write { storage.context.delete(home) }
+                            dismiss()
+                        })
+                }
+            }
+            .onChange(of: picked) {
+                guard let picked else { return }
+                loading = true
+                Task {
+                    defer { loading = false }
+                    do {
+                        let data = try await picked.loadTransferable(type: Data.self)
+                        photo = try Original(data ?? Data())
+                        clearCover = false
+                    } catch { self.error = error.localizedDescription }
+                }
             }
             .onAppear {
                 if let home {
+                    start = home.start
+                    end = home.end
+                    if let lat = home.latitude, let lon = home.longitude {
+                        location.result = CLLocation(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                            altitude: 0, horizontalAccuracy: home.accuracy ?? -1, verticalAccuracy: -1, timestamp: .now)
+                    }
                     name = home.name
                     address = home.address
                     client = home.client
@@ -42,7 +92,7 @@ struct PropertyForm: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(name.trimmed.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(loading || name.trimmed.isEmpty || location.pending) }
             }
             .problem($error)
         }
@@ -53,6 +103,15 @@ struct PropertyForm: View {
             let property = home ?? Home(name.trimmed)
             try storage.write {
                 if home == nil { storage.context.insert(property) }
+                if !start.isEmpty && !end.isEmpty && start > end {
+                    throw InventoryError("End date must be on or after the start date.")
+                }
+                if photo != nil || clearCover { storage.setExterior(photo, on: property) }
+                property.latitude = location.result?.coordinate.latitude
+                property.longitude = location.result?.coordinate.longitude
+                property.accuracy = location.result?.horizontalAccuracy
+                property.start = start
+                property.end = end
                 property.name = name.trimmed
                 property.address = address
                 property.client = client
@@ -70,6 +129,17 @@ struct RoomList: View {
     @Binding var selection: UUID?
     @State private var adding = false
     @State private var editing = false
+    @State private var search = ""
+    @State private var sortByName = false
+    @State private var pendingOnly = false
+
+    private var results: [Room] {
+        let filtered = home.rooms.filter { room in
+            (search.isEmpty || room.name.localizedStandardContains(search)) &&
+            (!pendingOnly || !room.pending.isEmpty || room.items.contains { !$0.reviewed })
+        }
+        return sortByName ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : filtered
+    }
 
     var body: some View {
         List(selection: $selection) {
@@ -82,7 +152,16 @@ struct RoomList: View {
                 }.padding(.vertical, 6)
             }
             Section("Rooms") {
-                ForEach(home.rooms) { room in
+                if home.rooms.count > 1 {
+                    HStack {
+                        TextField("Search rooms", text: $search)
+                        Menu("Room filters", systemImage: "line.3.horizontal.decrease.circle") {
+                            Toggle("Sort by name", isOn: $sortByName)
+                            Toggle("Needs work", isOn: $pendingOnly)
+                        }.labelStyle(.iconOnly)
+                    }
+                }
+                ForEach(results) { room in
                     NavigationLink(value: room.id) {
                         HStack(spacing: 12) {
                             Thumbnail(asset: room.cover, symbol: RoomForm.symbol(room.kind), side: 44)
