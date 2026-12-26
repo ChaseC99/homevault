@@ -54,13 +54,13 @@ The organizer picks a device for a home, captures the rooms without typing, labe
 
 | Task | iPhone or narrow window | Wide iPad window |
 | --- | --- | --- |
-| Find a property | Properties and Reports tabs. Searchable list with exterior thumbnails, value and review status. Settings in the toolbar. | Sidebar for Properties and Reports. Selecting a property shows its rooms next to the workspace. |
+| Find a property | Tap the property name above the room list to search or add properties in a sheet. Open Overview to edit the property. | The sidebar title opens a searchable popover. Select a home to see Overview, Inventory Report and its rooms. |
 | Work in a room | Push from the room list into the overview strip, unlabeled count and item list. One prominent Add Items action. | Keep the room list visible while working in the selected room. Show room totals and search above the items. |
 | Capture | Full-screen viewfinder, room name, zoom, last shot, count, shutter and Done. | Use the available preview area, with controls reachable in landscape and portrait. Keep the room in view. |
 | Label and edit | Tap a photo to open a grouped form. Save and return to the grid while photos remain. | Where space permits, keep the photo grid beside the editor. Selecting another photo saves the draft first. |
-| Review and share | Choose property and report options, then preview and share. | Show options alongside the generated preview. Mark the preview stale after options or inventory change. |
+| Review and share | Open Inventory Report from the selected home's room list, choose options, then preview and share. | Open Inventory Report from the sidebar. Show options alongside the generated preview. Mark the preview stale after options or inventory change. |
 
-Use system typography, colors, SF Symbols, native search, menus and confirmation dialogs. Put camera actions in the toolbar and in context. Keep one-tap item capture from a room and a separate overview action. This follows Apple's [tab bar guidance](https://developer.apple.com/design/human-interface-guidelines/tab-bars). Use [adaptive navigation](https://developer.apple.com/documentation/swiftui/navigationsplitview) so resizing a window keeps the same room, selection and draft. Validate light and dark appearance, large text, VoiceOver labels and keyboard navigation.
+Use system typography, colors, SF Symbols, native search, menus and confirmation dialogs. Keep the property picker in the top bar and Settings pinned below the room list. Show property totals in the picker and Overview. Keep Add Rooms at the end of the list and capture items and overviews from inside each room. Use [adaptive navigation](https://developer.apple.com/documentation/swiftui/navigationsplitview) so resizing a window keeps the same room, selection and draft. Validate light and dark appearance, large text, VoiceOver labels and keyboard navigation.
 
 ## What should carry over
 
@@ -70,7 +70,7 @@ Use the working [PWA](README.md#workflow) at `e3c678e` and its tests for behavio
 | --- | --- | --- |
 | Setup | A home can have an exterior photo, address, walkthrough dates and optional client details. Keep optional GPS separate from the address and open Maps on request. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
 | Rooms | Add numbered presets or custom rooms in order. Change the cover, rename, search, filter and sort. Confirm deletion by name and preserve files still used elsewhere. | [Inventory journeys](tests/e2e/inventory.spec.ts) |
-| Camera | Start from the current room, prompt for a room from a property, or show the full chooser elsewhere. Separate overview and item capture. Save each shot immediately. An unlabeled photo contributes no item or dollar value. | [Capture](src/components/Capture.tsx) |
+| Camera | Start from the current room or open the walkthrough chooser from the report. Separate overview and item capture. Save each shot immediately. An unlabeled photo contributes no item or dollar value. | [Capture](src/components/Capture.tsx) |
 | Label | Tap a single photo for an editable draft. Multi-select to group, append or move photos. Undo restores capture order and retains entered details. Return to the room only once the final save succeeds. | [Labeling tests](tests/e2e/sorting.spec.ts) |
 | Item details | Allow blanks, autosave valid edits, retain invalid edits for correction, explicitly mark reviewed, and clear review after edits. Support review sessions, category suggestions, cover changes and moves with receipts between rooms in the same property. | [Editor](src/components/Details.tsx) |
 | Money | Store USD cents per unit and multiply once by quantity. An unknown price differs from zero. Include recorded draft values. An inventory is ready when it has items, every item is reviewed and no photos await labeling. | [Model tests](tests/model.test.ts) |

@@ -1,36 +1,5 @@
 import PDFKit
-import SwiftData
 import SwiftUI
-
-struct ReportsView: View {
-    @State private var adding = false
-    @Query(sort: \Home.created, order: .reverse) private var homes: [Home]
-
-    var body: some View {
-        NavigationStack {
-            List(homes) { home in
-                NavigationLink(value: home.id) { PropertyRow(home: home) }
-            }
-            .overlay {
-                if homes.isEmpty {
-                    ContentUnavailableView {
-                        Label("No properties yet", systemImage: "doc.richtext")
-                    } description: {
-                        Text("Add a property to prepare an inventory report.")
-                    } actions: {
-                        Button("Add Property") { adding = true }.buttonStyle(.borderedProminent)
-                    }
-                }
-            }
-            .navigationTitle("Reports")
-            .toolbar { WalkthroughButton() }
-            .sheet(isPresented: $adding) { PropertyForm(first: true) { _ in } }
-            .navigationDestination(for: UUID.self) { id in
-                if let home = homes.first(where: { $0.id == id }) { ReportScreen(home: home) }
-            }
-        }
-    }
-}
 
 struct ReportScreen: View {
     @Environment(Storage.self) private var storage
@@ -92,7 +61,9 @@ struct ReportScreen: View {
         .navigationTitle(home.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if file == nil { ToolbarItem { WalkthroughButton().disabled(exporting != nil) } }
+            if file == nil {
+                ToolbarItem { WalkthroughButton(propertyID: home.id).disabled(exporting != nil) }
+            }
             if file != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Save to Files", systemImage: "folder") { saving = true }.disabled(

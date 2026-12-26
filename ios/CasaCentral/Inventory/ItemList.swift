@@ -61,6 +61,8 @@ struct ItemList: View {
     let room: Room
     @Binding var editor: Belonging?
     @Binding var reviewing: Bool
+    @Binding var readingPosition: UUID?
+    let viewportCenter: CGFloat
     @State private var filter = ItemFilter()
 
     var body: some View {
@@ -111,13 +113,21 @@ struct ItemList: View {
                 }
             }
             if results.isEmpty { ContentUnavailableView("No matching items", systemImage: "magnifyingglass") }
-            ForEach(results) { item in
+            ForEach(results, id: \.id) { item in
                 Button {
                     editor = item
                 } label: {
                     ItemRow(item: item)
                 }
                 .foregroundStyle(.primary)
+                .id(item.id)
+                // Remember a stable item rather than a pixel offset that changes on resize.
+                .onGeometryChange(for: Bool.self) { geometry in
+                    let frame = geometry.frame(in: .global).insetBy(dx: 0, dy: -10)
+                    return frame.minY <= viewportCenter && viewportCenter <= frame.maxY
+                } action: { centered in
+                    if centered { readingPosition = item.id }
+                }
             }
         } header: {
             Text("Items (\(items.count))")

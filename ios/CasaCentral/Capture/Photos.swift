@@ -118,6 +118,8 @@ struct RoomView: View {
     @Environment(Storage.self) private var storage
     @State private var error: String?
     let room: Room
+    @Binding var readingPosition: UUID?
+    let viewportCenter: CGFloat
     @State private var labeling = false
     @State private var editor: Belonging?
     @State private var reviewing = false
@@ -174,10 +176,17 @@ struct RoomView: View {
                 Button("Add Overview", systemImage: "photo.badge.plus") { capture = .overview }
             }
             if !room.items.isEmpty {
-                ItemList(room: room, editor: $editor, reviewing: $reviewing)
+                ItemList(
+                    room: room, editor: $editor, reviewing: $reviewing,
+                    readingPosition: $readingPosition, viewportCenter: viewportCenter)
             }
         }
         .listSectionSpacing(.compact)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y <= -geometry.contentInsets.top
+        } action: { _, atTop in
+            if atTop { readingPosition = nil }
+        }
         .navigationTitle(room.name)
         .toolbar { RoomTools(room: room) }
         .problem($error)

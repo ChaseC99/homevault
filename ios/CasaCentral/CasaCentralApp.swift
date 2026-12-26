@@ -32,7 +32,24 @@ struct CasaCentralApp: App {
             #if DEBUG
                 testing = ProcessInfo.processInfo.arguments.contains("-testInventory")
             #endif
-            storage = try Storage(InventoryV1.open(memory: testing))
+            let opened = try Storage(InventoryV1.open(memory: testing))
+            #if DEBUG
+                if testing && ProcessInfo.processInfo.arguments.contains("-longRoom") {
+                    try opened.write {
+                        let home = Home("Garden House")
+                        opened.context.insert(home)
+                        let room = Room("Kitchen", in: home)
+                        opened.context.insert(room)
+                        for n in 1...24 {
+                            let item = Belonging(in: room)
+                            item.name = "Plate \(n)"
+                            opened.context.insert(item)
+                        }
+                        opened.context.insert(Room("Office", in: home))
+                    }
+                }
+            #endif
+            storage = opened
         } catch { self.error = error.localizedDescription }
     }
 }

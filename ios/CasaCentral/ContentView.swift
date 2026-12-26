@@ -3,11 +3,8 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        TabView {
-            Tab("Properties", systemImage: "house") { PropertiesView() }
-            Tab("Reports", systemImage: "doc.richtext") { ReportsView() }
-        }
-        .safeAreaInset(edge: .top) { StorageWarning() }
+        PropertiesView()
+            .safeAreaInset(edge: .top) { StorageWarning() }
     }
 }
 
@@ -34,38 +31,33 @@ struct StorageWarning: View {
     }
 }
 
-struct PropertiesView: View {
+private struct PropertiesView: View {
     @Query(sort: \Home.created, order: .reverse) private var homes: [Home]
-    @State private var propertyID: UUID?
-    @State private var roomID: UUID?
-    @State private var search = ""
+    @AppStorage("lastProperty") private var lastProperty = ""
+    @State private var selectedID: UUID?
+    @State private var lastRooms: [UUID: UUID] = [:]
+    @State private var readingPositions: [UUID: UUID] = [:]
     @State private var adding = false
     @State private var settings = false
-    @State private var columns = NavigationSplitViewVisibility.all
-    @State private var column = NavigationSplitViewColumn.sidebar
 
-    private var home: Home? { homes.first { $0.id == propertyID } }
-    private var filtered: [Home] {
-        search.isEmpty
-            ? homes
-            : homes.filter {
-                [$0.name, $0.address, $0.client].joined(separator: " ").localizedStandardContains(search)
-            }
+    private var home: Home? {
+        homes.first { $0.id == selectedID } ?? homes.first
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $column) {
-            List(filtered, selection: $propertyID) { property in
-                NavigationLink(value: property.id) {
-                    PropertyRow(home: property)
-                }
-            }
-            .navigationTitle("Properties")
-            .searchable(text: $search, prompt: "Name, address or client")
-            .overlay {
-                if homes.isEmpty {
+        Group {
+            if let home {
+                PropertyWorkspace(
+                    home: home, lastRoom: $lastRooms[home.id], readingPositions: $readingPositions,
+                    settings: $settings,
+                    selectProperty: select
+                )
+                .id(home.id)
+            } else {
+                NavigationStack {
                     ContentUnavailableView {
-                        Label("Your first property", systemImage: "house.and.flag.fill").foregroundStyle(.tint)
+                        Label("Your first property", systemImage: "house.and.flag.fill").foregroundStyle(
+                            .tint)
                     } description: {
                         Text(
                             "Photograph each room, label the items, then share a PDF with your client. Your inventory stays on this device."
@@ -74,96 +66,133 @@ struct PropertiesView: View {
                         Button("Add Property", systemImage: "plus") { adding = true }
                             .buttonStyle(.borderedProminent)
                     }
-                } else if filtered.isEmpty {
-                    ContentUnavailableView.search(text: search)
+                    .navigationTitle("Properties")
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        SettingsFooter(isPresented: $settings)
+                    }
+                    .toolbar {
+                        ToolbarItem {
+                            Button("New Property", systemImage: "plus") { adding = true }
+                                .keyboardShortcut("n")
+                        }
+                    }
                 }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Settings", systemImage: "gearshape") { settings = true }
-                }
-                ToolbarItem { WalkthroughButton() }
-                ToolbarItem {
-                    Button("New Property", systemImage: "plus") { adding = true }
-                        .keyboardShortcut("n")
-                }
-            }
-            .onChange(of: propertyID) {
-                roomID = nil
-                if propertyID != nil { columns = .doubleColumn }
-            }
-        } content: {
-            if let home {
-                RoomList(home: home, selection: $roomID)
-                    .id(home.id)
-            } else {
-                ContentUnavailableView {
-                    Label("Properties", systemImage: "house")
-                } description: {
-                    Text(
-                        homes.isEmpty
-                            ? "Create a property to start your inventory."
-                            : "Choose a property from the sidebar.")
-                } actions: {
-                    Button("Add Property", systemImage: "plus") { adding = true }.buttonStyle(
-                        .borderedProminent)
-                    if !homes.isEmpty { Button("Show Properties") { columns = .all } }
-                }
-            }
-        } detail: {
-            if let room = home?.rooms.first(where: { $0.id == roomID }) {
-                RoomView(room: room).id(room.id)
-            } else if let home {
-                ContentUnavailableView(home.rooms.isEmpty ? "Add a room" : "Select a room", systemImage: "sofa")
-            } else {
-                ContentUnavailableView(
-                    "Casa Central", systemImage: "house",
-                    description: Text("Photograph rooms, label belongings and share an inventory report."))
             }
         }
-        .navigationSplitViewStyle(.balanced)
-        .sheet(isPresented: $adding) {
-            PropertyForm(first: homes.isEmpty) { id in
-                search = ""
-                propertyID = id
-                column = .content
-            }
+        .onChange(of: homes.map(\.id), initial: true) { _, ids in
+            let preferred = selectedID ?? UUID(uuidString: lastProperty)
+            selectedID = preferred.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
+            lastProperty = selectedID?.uuidString ?? ""
+            lastRooms = lastRooms.filter { ids.contains($0.key) }
         }
+        .sheet(isPresented: $adding) { PropertyForm(first: true, saved: select) }
         .sheet(isPresented: $settings) { SettingsView() }
+    }
+
+    private func select(_ id: UUID) {
+        selectedID = id
+        lastProperty = id.uuidString
     }
 }
 
-struct PropertyRow: View {
-    @Environment(Storage.self) private var storage
+enum PropertyDestination: Hashable {
+    case overview
+    case room(UUID)
+}
+
+private struct PropertyWorkspace: View {
     let home: Home
+    @Binding var lastRoom: UUID?
+    @Binding var readingPositions: [UUID: UUID]
+    @Binding var settings: Bool
+    let selectProperty: (UUID) -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var selection: PropertyDestination?
+    @State private var report = false
+    @State private var editing = false
+
     var body: some View {
-        let _ = storage.revision
-        let items = home.items
-        let rooms = home.rooms.count
-        let remaining = items.filter { !$0.reviewed }.count
-        HStack(alignment: .center, spacing: 12) {
-            Thumbnail(asset: home.cover, symbol: "house.fill", side: 82)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(home.name).font(.headline)
-                if !home.address.isEmpty {
-                    Text(home.address).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Text(
-                    "\(rooms) \(rooms == 1 ? "room" : "rooms") · \(items.count) \(items.count == 1 ? "item" : "items")"
-                ).font(.caption).foregroundStyle(.secondary)
-                Text(home.total.usd).font(.subheadline.bold()).monospacedDigit()
-                if home.ready {
-                    Label("Report ready", systemImage: "checkmark.circle.fill").foregroundStyle(.tint).font(
-                        .caption.bold())
-                } else {
-                    Label(
-                        home.pending + remaining == 0
-                            ? "Walkthrough ahead" : "\(home.pending) to label · \(remaining) to review",
-                        systemImage: "circle.dashed"
-                    ).font(.caption).foregroundStyle(.secondary)
+        NavigationSplitView {
+            RoomList(
+                home: home, selection: $selection, report: $report, settings: $settings,
+                selectProperty: selectProperty
+            )
+            .navigationSplitViewColumnWidth(min: 270, ideal: 320, max: 410)
+            .background(sizeClass == .compact ? Color(uiColor: .systemGroupedBackground) : .clear)
+        } detail: {
+            if case .room(let id) = selection, let room = home.rooms.first(where: { $0.id == id }) {
+                RoomDetail(room: room, readingPosition: $readingPositions[id]).id(id)
+            } else {
+                PropertyOverview(home: home, report: $report)
+                    .toolbar {
+                        Button("Edit Property", systemImage: "pencil") { editing = true }
+                    }
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onChange(of: sizeClass, initial: true) {
+            if selection == nil {
+                if let lastRoom, home.rooms.contains(where: { $0.id == lastRoom }) {
+                    selection = .room(lastRoom)
+                } else if sizeClass == .regular {
+                    selection = .overview
                 }
             }
-        }.padding(.vertical, 6)
+        }
+        .onChange(of: home.rooms.map(\.id)) { old, ids in
+            for id in old where !ids.contains(id) { readingPositions[id] = nil }
+            if let lastRoom, !ids.contains(lastRoom) { self.lastRoom = nil }
+            if case .room(let id) = selection, !ids.contains(id) {
+                selection = sizeClass == .regular ? .overview : nil
+            }
+        }
+        .onChange(of: selection) {
+            // Compact back navigation clears the list selection. Keep the last room for this property.
+            switch selection {
+            case .overview: lastRoom = nil
+            case .room(let id): lastRoom = id
+            case nil: break
+            }
+        }
+        .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
+        .fullScreenCover(isPresented: $report) {
+            NavigationStack {
+                ReportScreen(home: home)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { report = false } }
+                    }
+            }
+        }
+    }
+}
+
+private struct RoomDetail: View {
+    let room: Room
+    @Binding var readingPosition: UUID?
+    @State private var restoreTarget: UUID?
+
+    init(room: Room, readingPosition: Binding<UUID?>) {
+        self.room = room
+        _readingPosition = readingPosition
+        _restoreTarget = State(initialValue: readingPosition.wrappedValue)
+    }
+
+    var body: some View {
+        GeometryReader { viewport in
+            ScrollViewReader { proxy in
+                RoomView(
+                    room: room, readingPosition: $readingPosition,
+                    viewportCenter: viewport.frame(in: .global).midY
+                )
+                .task {
+                    guard let target = restoreTarget else { return }
+                    restoreTarget = nil
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
+        }
     }
 }
 
@@ -181,6 +210,30 @@ struct NamedField: View {
             TextField(name, text: $value, prompt: Text("Not recorded"))
                 .accessibilityLabel(Text(name))
         }
+    }
+}
+
+struct SettingsFooter: View {
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            Button {
+                isPresented = true
+            } label: {
+                Label {
+                    Text("Settings")
+                } icon: {
+                    Image(systemName: "gearshape").foregroundStyle(.secondary)
+                }
+                .labelStyle(.titleAndIcon)
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 22)
     }
 }
 

@@ -145,14 +145,15 @@ struct PropertyForm: View {
 
 struct RoomList: View {
     let home: Home
-    @Binding var selection: UUID?
+    @Binding var selection: PropertyDestination?
+    @Binding var report: Bool
+    @Binding var settings: Bool
+    let selectProperty: (UUID) -> Void
     @State private var adding = false
-    @State private var editing = false
+    @State private var columnWidth: CGFloat = 320
     @State private var search = ""
     @State private var sortByName = false
     @State private var pendingOnly = false
-    @State private var cameraRoom: Room?
-    @State private var report = false
 
     private var results: [Room] {
         let filtered = home.rooms.filter { room in
@@ -161,75 +162,84 @@ struct RoomList: View {
                     || room.items.contains { !$0.reviewed })
         }
         return sortByName
-            ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : filtered
+            ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            : filtered
     }
 
     var body: some View {
-        List(selection: $selection) {
-            PropertySummary(home: home, report: $report)
-            Section("Rooms") {
-                if home.rooms.count > 1 {
-                    HStack {
-                        TextField("Search rooms", text: $search)
-                        Menu("Room filters", systemImage: "line.3.horizontal.decrease.circle") {
-                            Toggle("Sort by name", isOn: $sortByName)
-                            Toggle("Needs work", isOn: $pendingOnly)
-                        }.labelStyle(.iconOnly)
+        VStack(spacing: 0) {
+            List(selection: $selection) {
+                NavigationLink(value: PropertyDestination.overview) {
+                    Label("Overview", systemImage: "house")
+                }
+                Button {
+                    report = true
+                } label: {
+                    Label {
+                        Text("Inventory Report").foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "doc.richtext")
                     }
                 }
-                if results.isEmpty && !home.rooms.isEmpty {
-                    ContentUnavailableView("No matching rooms", systemImage: "magnifyingglass")
-                    Button("Show All Rooms") {
-                        search = ""
-                        pendingOnly = false
+                Section("Rooms") {
+                    if home.rooms.count > 1 {
+                        HStack {
+                            TextField("Search rooms", text: $search)
+                            Menu("Room filters", systemImage: "line.3.horizontal.decrease.circle") {
+                                Toggle("Sort by name", isOn: $sortByName)
+                                Toggle("Needs work", isOn: $pendingOnly)
+                            }.labelStyle(.iconOnly)
+                        }
                     }
-                }
-                ForEach(results) { room in
-                    NavigationLink(value: room.id) {
-                        HStack(spacing: 12) {
-                            Thumbnail(
-                                asset: room.cover ?? room.items.first?.cover,
-                                symbol: RoomForm.symbol(room.kind), side: 54)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(room.name).font(.headline)
-                                Text(room.progress).font(.subheadline)
-                                    .foregroundStyle(
-                                        room.pending.isEmpty && room.remaining == 0
-                                            ? Color.secondary : Color.accentColor)
+                    if results.isEmpty && !home.rooms.isEmpty {
+                        ContentUnavailableView("No matching rooms", systemImage: "magnifyingglass")
+                        Button("Show All Rooms") {
+                            search = ""
+                            pendingOnly = false
+                        }
+                    }
+                    ForEach(results) { room in
+                        NavigationLink(value: PropertyDestination.room(room.id)) {
+                            HStack(spacing: 12) {
+                                Thumbnail(
+                                    asset: room.cover ?? room.items.first?.cover,
+                                    symbol: RoomForm.symbol(room.kind), side: 44)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(room.name).font(.headline)
+                                    Text(room.progress).font(.caption)
+                                        .foregroundStyle(
+                                            selection == .room(room.id)
+                                                || (room.pending.isEmpty && room.remaining == 0)
+                                                ? Color.secondary : Color.accentColor)
+                                }
                             }
                         }
                     }
+                    Button("Add Rooms", systemImage: "plus") { adding = true }
                 }
-                Button("Add Rooms", systemImage: "plus") { adding = true }
             }
+            .listStyle(.sidebar)
+            .listSectionSpacing(.compact)
+            SettingsFooter(isPresented: $settings)
         }
-        .listSectionSpacing(.compact)
-        .navigationTitle(home.name)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !home.rooms.isEmpty {
-                Menu("Capture in Room", systemImage: "camera") {
-                    ForEach(home.rooms) { room in
-                        Button(room.name) { cameraRoom = room }
-                    }
-                }
+            let title = ToolbarItem(placement: .topBarLeading) {
+                PropertyTitle(home: home, columnWidth: columnWidth, select: selectProperty)
             }
-            Button("Edit Property", systemImage: "pencil") { editing = true }
-            Button("New Room", systemImage: "plus") { adding = true }
+            if #available(iOS 26, *) {
+                title.sharedBackgroundVisibility(.hidden)
+            } else {
+                title
+            }
         }
         .sheet(isPresented: $adding) {
-            RoomForm(home: home) { rooms in if rooms.count == 1 { selection = rooms.first?.id } }
-        }
-        .fullScreenCover(isPresented: $report) {
-            NavigationStack {
-                ReportScreen(home: home)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Done") { report = false } }
-                    }
+            RoomForm(home: home) { rooms in
+                search = ""
+                pendingOnly = false
+                if let room = rooms.first, rooms.count == 1 { selection = .room(room.id) }
             }
-        }
-        .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
-        .fullScreenCover(item: $cameraRoom) { room in
-            CaptureFlow(room: room).onDisappear { selection = room.id }
         }
     }
 }
@@ -243,12 +253,14 @@ struct RoomForm: View {
     @State private var custom = ""
     @State private var error: String?
     static let types = [
-        "Living Room", "Kitchen", "Bedroom", "Bathroom", "Dining Room", "Office", "Family Room", "Laundry",
+        "Living Room", "Kitchen", "Bedroom", "Bathroom", "Dining Room", "Office", "Family Room",
+        "Laundry",
         "Garage", "Basement", "Closet", "Patio / Yard",
     ]
     static func symbol(_ type: String) -> String {
         let symbols = [
-            "sofa", "refrigerator", "bed.double", "shower", "fork.knife", "desktopcomputer", "tv", "washer",
+            "sofa", "refrigerator", "bed.double", "shower", "fork.knife", "desktopcomputer", "tv",
+            "washer",
             "car",
             "stairs", "hanger", "tree",
         ]
@@ -339,6 +351,36 @@ struct RoomForm: View {
     }
 }
 
+struct PropertyOverview: View {
+    let home: Home
+    @Binding var report: Bool
+
+    var body: some View {
+        List {
+            PropertySummary(home: home, report: $report)
+            if !home.client.isEmpty || !home.email.isEmpty || !home.phone.isEmpty {
+                Section("Client") {
+                    if !home.client.isEmpty { LabeledContent("Name", value: home.client) }
+                    if !home.email.isEmpty { LabeledContent("Email", value: home.email) }
+                    if !home.phone.isEmpty { LabeledContent("Phone", value: home.phone) }
+                }
+            }
+            if !home.start.isEmpty || !home.end.isEmpty {
+                Section("Walkthrough") {
+                    if let start = CalendarField.decode(home.start) {
+                        LabeledContent(
+                            "Start date", value: start.formatted(date: .abbreviated, time: .omitted))
+                    }
+                    if let end = CalendarField.decode(home.end) {
+                        LabeledContent("End date", value: end.formatted(date: .abbreviated, time: .omitted))
+                    }
+                }
+            }
+        }
+        .navigationTitle("Overview")
+    }
+}
+
 private struct PropertySummary: View {
     @Environment(Storage.self) private var storage
     let home: Home
@@ -359,7 +401,8 @@ private struct PropertySummary: View {
                 }.task(id: exterior) {
                     guard let exterior else { return }
                     do {
-                        let original = try await Original(exterior.loadTransferable(type: Data.self) ?? Data())
+                        let original = try await Original(
+                            exterior.loadTransferable(type: Data.self) ?? Data())
                         try Task.checkCancellation()
                         try storage.write { storage.setExterior(original, on: home) }
                     } catch is CancellationError {} catch { self.error = error.localizedDescription }

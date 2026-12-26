@@ -2,10 +2,11 @@ import SwiftData
 import SwiftUI
 
 struct WalkthroughButton: View {
+    let propertyID: UUID
     @State private var presented = false
     var body: some View {
         Button("Start Walkthrough", systemImage: "camera") { presented = true }
-            .fullScreenCover(isPresented: $presented) { WalkthroughChooser() }
+            .fullScreenCover(isPresented: $presented) { WalkthroughChooser(propertyID: propertyID) }
     }
 }
 
@@ -16,6 +17,10 @@ private struct WalkthroughChooser: View {
     @State private var capture: Room?
     @State private var addingHome = false
     @State private var addingRooms = false
+
+    init(propertyID: UUID) {
+        _selected = State(initialValue: propertyID)
+    }
 
     var body: some View {
         if let capture {
