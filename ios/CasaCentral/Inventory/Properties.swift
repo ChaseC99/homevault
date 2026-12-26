@@ -28,8 +28,12 @@ struct PropertyForm: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Property name", text: $name)
-                    TextField("Address", text: $address, axis: .vertical).textContentType(.fullStreetAddress)
+                    NamedField("Property name", text: $name)
+                    VStack(alignment: .leading) {
+                        Text("Address").font(.caption).foregroundStyle(.secondary)
+                        TextField("Address", text: $address, axis: .vertical).textContentType(
+                            .fullStreetAddress)
+                    }
                 } footer: {
                     if first { Text("Properties don’t sync between devices.") }
                 }
@@ -54,15 +58,19 @@ struct PropertyForm: View {
                 }
                 LocationSection(request: location)
                 Section("Client · Optional") {
-                    TextField("Client name", text: $client)
-                    TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(
+                    NamedField("Client name", text: $client)
+                    NamedField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(
                         .emailAddress)
-                    TextField("Phone", text: $phone).keyboardType(.phonePad)
+                    NamedField("Phone", text: $phone).keyboardType(.phonePad)
                 }
                 if let home {
                     Button("Delete Property", role: .destructive) { deleting = true }
                         .modifier(
-                            DeleteConfirmation(name: home.name, showing: $deleting) {
+                            DeleteConfirmation(
+                                name: home.name, showing: $deleting,
+                                contents:
+                                    "Permanently delete \(home.rooms.count) rooms, \(home.items.count) item records and all photos and receipts in this property?"
+                            ) {
                                 try storage.write { storage.context.delete(home) }
                                 dismiss()
                             })
@@ -144,11 +152,13 @@ struct RoomList: View {
     @State private var sortByName = false
     @State private var pendingOnly = false
     @State private var cameraRoom: Room?
+    @State private var report = false
 
     private var results: [Room] {
         let filtered = home.rooms.filter { room in
             (search.isEmpty || room.name.localizedStandardContains(search))
-                && (!pendingOnly || !room.pending.isEmpty || room.items.contains { !$0.reviewed })
+                && (!pendingOnly || room.items.isEmpty || !room.pending.isEmpty
+                    || room.items.contains { !$0.reviewed })
         }
         return sortByName
             ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : filtered
@@ -156,16 +166,7 @@ struct RoomList: View {
 
     var body: some View {
         List(selection: $selection) {
-            Section {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Recorded value").font(.subheadline).foregroundStyle(.secondary)
-                    Text(home.total.usd).font(.title.bold()).monospacedDigit()
-                    Text(
-                        "\(home.items.count) \(home.items.count == 1 ? "item" : "items") · \(home.pending) unlabeled"
-                    )
-                    .font(.subheadline).foregroundStyle(.secondary)
-                }.padding(.vertical, 6)
-            }
+            PropertySummary(home: home, report: $report)
             Section("Rooms") {
                 if home.rooms.count > 1 {
                     HStack {
@@ -176,23 +177,33 @@ struct RoomList: View {
                         }.labelStyle(.iconOnly)
                     }
                 }
+                if results.isEmpty && !home.rooms.isEmpty {
+                    ContentUnavailableView("No matching rooms", systemImage: "magnifyingglass")
+                    Button("Show All Rooms") {
+                        search = ""
+                        pendingOnly = false
+                    }
+                }
                 ForEach(results) { room in
                     NavigationLink(value: room.id) {
                         HStack(spacing: 12) {
-                            Thumbnail(asset: room.cover, symbol: RoomForm.symbol(room.kind), side: 44)
+                            Thumbnail(
+                                asset: room.cover ?? room.items.first?.cover,
+                                symbol: RoomForm.symbol(room.kind), side: 54)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(room.name).font(.headline)
-                                Text(
-                                    "\(room.items.count) \(room.items.count == 1 ? "item" : "items") · \(room.pending.count) unlabeled"
-                                )
-                                .font(.caption).foregroundStyle(.secondary)
+                                Text(room.progress).font(.subheadline)
+                                    .foregroundStyle(
+                                        room.pending.isEmpty && room.remaining == 0
+                                            ? Color.secondary : Color.accentColor)
                             }
                         }
                     }
                 }
-                Button("Add Room", systemImage: "plus") { adding = true }
+                Button("Add Rooms", systemImage: "plus") { adding = true }
             }
         }
+        .listSectionSpacing(.compact)
         .navigationTitle(home.name)
         .toolbar {
             if !home.rooms.isEmpty {
@@ -205,10 +216,20 @@ struct RoomList: View {
             Button("Edit Property", systemImage: "pencil") { editing = true }
             Button("New Room", systemImage: "plus") { adding = true }
         }
-        .sheet(isPresented: $adding) { RoomForm(home: home) { selection = $0 } }
+        .sheet(isPresented: $adding) {
+            RoomForm(home: home) { rooms in if rooms.count == 1 { selection = rooms.first?.id } }
+        }
+        .fullScreenCover(isPresented: $report) {
+            NavigationStack {
+                ReportScreen(home: home)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { report = false } }
+                    }
+            }
+        }
         .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
         .fullScreenCover(item: $cameraRoom) { room in
-            CaptureView(room: room, role: .item).onDisappear { selection = room.id }
+            CaptureFlow(room: room).onDisappear { selection = room.id }
         }
     }
 }
@@ -217,7 +238,8 @@ struct RoomForm: View {
     @Environment(Storage.self) private var storage
     @Environment(\.dismiss) private var dismiss
     let home: Home
-    let saved: (UUID) -> Void
+    let saved: ([Room]) -> Void
+    @State private var plans: [RoomPlan] = []
     @State private var custom = ""
     @State private var error: String?
     static let types = [
@@ -226,7 +248,8 @@ struct RoomForm: View {
     ]
     static func symbol(_ type: String) -> String {
         let symbols = [
-            "sofa", "refrigerator", "bed.double", "shower", "fork.knife", "desktopcomputer", "tv", "washer", "car",
+            "sofa", "refrigerator", "bed.double", "shower", "fork.knife", "desktopcomputer", "tv", "washer",
+            "car",
             "stairs", "hanger", "tree",
         ]
         return types.firstIndex(of: type).map { symbols[$0] } ?? "door.left.hand.open"
@@ -234,20 +257,76 @@ struct RoomForm: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Tap a room more than once to add numbered rooms.").foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                        ForEach(Self.types, id: \.self) { kind in
+                            let count =
+                                home.rooms.filter { $0.kind == kind }.count
+                                + plans.filter { $0.kind == kind }.count
+                            Button {
+                                add(kind)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Image(systemName: Self.symbol(kind)).font(.title3)
+                                        Spacer()
+                                        Image(systemName: "plus").font(.caption)
+                                    }.foregroundStyle(.tint)
+                                    Text(kind).font(.subheadline.bold())
+                                    Text(count == 0 ? "None yet" : "\(count) in home").font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.background, in: .rect(cornerRadius: 14))
+                            }.buttonStyle(.plain).accessibilityLabel(Text(kind)).accessibilityValue(
+                                "\(count) in home")
+                        }
+                    }
                     HStack {
-                        TextField("Custom room name", text: $custom)
+                        TextField("Custom room name", text: $custom).textFieldStyle(.roundedBorder)
+                            .onSubmit { if !custom.trimmed.isEmpty { add("Custom", name: custom) } }
                         Button("Add") { add("Custom", name: custom) }.disabled(custom.trimmed.isEmpty)
                     }
-                }
-                Section("Choose a room") {
-                    ForEach(Self.types, id: \.self) { kind in
-                        Button(kind, systemImage: Self.symbol(kind)) { add(kind) }
-                    }
-                }
+                }.padding()
             }
-            .navigationTitle("Add Room")
+            .background(Color(uiColor: .systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Adding to \(home.name)").font(.headline)
+                    if !plans.isEmpty {
+                        ScrollViewReader { reader in
+                            ScrollView(.horizontal) {
+                                HStack {
+                                    ForEach(plans) { plan in
+                                        Button {
+                                            plans.removeAll { $0.id == plan.id }
+                                        } label: {
+                                            Label(plan.name, systemImage: "xmark.circle.fill")
+                                                .font(.subheadline).padding(10).background(
+                                                    .tint.opacity(0.10), in: Capsule())
+                                        }.accessibilityLabel("Remove \(plan.name)").id(plan.id)
+                                    }
+                                }
+                            }.scrollIndicators(.hidden)
+                                .onChange(of: plans.count) {
+                                    if let last = plans.last { reader.scrollTo(last.id) }
+                                }
+                        }
+                    }
+                    Button {
+                        do {
+                            saved(try storage.addRooms(plans, to: home))
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    } label: {
+                        Text(plans.count == 1 ? "Add 1 Room" : "Add \(plans.count) Rooms").frame(
+                            maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(plans.isEmpty)
+                }.padding().background(.bar)
+            }
+            .navigationTitle("Add Rooms")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .problem($error)
@@ -255,14 +334,62 @@ struct RoomForm: View {
     }
 
     private func add(_ type: String, name: String = "") {
-        do {
-            let id = try storage.write {
-                let room = Room(type, in: home, custom: name)
-                storage.context.insert(room)
-                return room.id
+        plans.append(.next(type, custom: name, home: home, pending: plans))
+        if type == "Custom" { custom = "" }
+    }
+}
+
+private struct PropertySummary: View {
+    @Environment(Storage.self) private var storage
+    let home: Home
+    @Binding var report: Bool
+    @State private var exterior: PhotosPickerItem?
+    @State private var error: String?
+
+    var body: some View {
+        let _ = storage.revision
+        let items = home.items
+        let remaining = items.filter { !$0.reviewed }.count
+        Section {
+            if let cover = home.cover {
+                CoverImage(asset: cover).listRowInsets(EdgeInsets())
+            } else {
+                PhotosPicker(selection: $exterior, matching: .images, preferredItemEncoding: .current) {
+                    Label("Add Cover Photo", systemImage: "photo.badge.plus")
+                }.task(id: exterior) {
+                    guard let exterior else { return }
+                    do {
+                        let original = try await Original(exterior.loadTransferable(type: Data.self) ?? Data())
+                        try Task.checkCancellation()
+                        try storage.write { storage.setExterior(original, on: home) }
+                    } catch is CancellationError {} catch { self.error = error.localizedDescription }
+                }.problem($error)
             }
-            saved(id)
-            dismiss()
-        } catch { self.error = error.localizedDescription }
+            if let lat = home.latitude, let lon = home.longitude,
+                let url = URL(string: "https://maps.apple.com/?ll=\(lat),\(lon)")
+            {
+                Link(destination: url) {
+                    HStack {
+                        Label(home.address.isEmpty ? "Open in Maps" : home.address, systemImage: "mappin")
+                        Spacer()
+                        Image(systemName: "arrow.up.right.square")
+                    }.font(.subheadline).foregroundStyle(.tint)
+                }.accessibilityHint("Open in Maps")
+            } else if !home.address.isEmpty {
+                Label(home.address, systemImage: "mappin").font(.subheadline)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Recorded value").font(.caption).foregroundStyle(.secondary)
+                Text(home.total.usd).font(.title.bold()).monospacedDigit()
+                Text(
+                    "\(items.count) \(items.count == 1 ? "item" : "items") · \(home.pending) unlabeled · \(remaining) to review"
+                )
+                .font(.subheadline).foregroundStyle(.secondary)
+                if home.ready {
+                    Label("Report ready", systemImage: "checkmark.circle.fill").foregroundStyle(.tint)
+                }
+            }.padding(.vertical, 4)
+            Button("Build Inventory Report", systemImage: "doc.richtext") { report = true }
+        }
     }
 }

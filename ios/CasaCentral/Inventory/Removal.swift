@@ -51,6 +51,7 @@ extension Storage {
 struct DeleteConfirmation: ViewModifier {
     let name: String
     @Binding var showing: Bool
+    var contents: String?
     let action: () throws -> Void
     @State private var error: String?
 
@@ -60,7 +61,7 @@ struct DeleteConfirmation: ViewModifier {
                 do { try action() } catch { self.error = error.localizedDescription }
             }
         } message: {
-            Text("This permanently removes the record and any photos or receipts used only here.")
+            Text(contents ?? "This permanently removes the record and any photos or receipts used only here.")
         }.problem($error)
     }
 }
@@ -90,7 +91,62 @@ struct RoomTools: View {
             }.disabled(name.trimmed.isEmpty)
             Button("Cancel", role: .cancel) {}
         }
-        .modifier(DeleteConfirmation(name: room.name, showing: $deleting) { try storage.remove(room) })
+        .modifier(
+            DeleteConfirmation(
+                name: room.name, showing: $deleting,
+                contents:
+                    "Permanently delete \(room.items.count) item records, \(room.pending.count + room.overviews.count + room.items.reduce(0) { $0 + $1.photos.count }) photos and \(room.items.reduce(0) { $0 + $1.receipts.count }) receipts from this room? Shared files are kept."
+            ) { try storage.remove(room) }
+        )
         .problem($error)
+    }
+}
+
+/// Keep one reversible removal in the open editor. The on-disk deletion is still atomic.
+struct RemovedPhoto {
+    let data: Original
+    let position: Int
+    let sequence: Int
+    let cover: Bool
+    let before: ReviewSnapshot
+    let linkID: UUID
+
+    init(_ photo: Assignment, item: Belonging) throws {
+        guard let asset = photo.asset, let bytes = asset.originalData else {
+            throw InventoryError("Original photo unavailable.")
+        }
+        data = try Original(bytes, id: asset.id)
+        position = photo.position
+        sequence = photo.sequence
+        cover = item.coverID == asset.id
+        before = ReviewSnapshot(item)
+        linkID = photo.id
+    }
+}
+
+extension Storage {
+    func restore(_ removed: RemovedPhoto, to item: Belonging) throws {
+        guard let room = item.room, let home = room.home,
+            !item.photos.contains(where: { $0.id == removed.linkID })
+        else { throw InventoryError("This photo cannot be restored here.") }
+        try write {
+            let original = removed.data
+            let asset: MediaAsset
+            if let shared = home.assets?.first(where: { $0.id == original.id }) {
+                asset = shared
+            } else {
+                asset = MediaAsset(
+                    id: original.id, home: home, type: original.type, width: original.width,
+                    height: original.height, data: original.data)
+                context.insert(asset)
+            }
+            let photo = Assignment(asset: asset, room: room, role: .item, sequence: removed.sequence)
+            photo.id = removed.linkID
+            photo.position = removed.position
+            context.insert(photo)
+            photo.item = item
+            if removed.cover && item.coverID == nil { item.coverID = asset.id }
+            item.reviewed = removed.before.reviewed && removed.before.matches(item)
+        }
     }
 }

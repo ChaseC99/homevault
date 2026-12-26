@@ -67,7 +67,9 @@ struct PropertiesView: View {
                     ContentUnavailableView {
                         Label("Your first property", systemImage: "house.and.flag.fill").foregroundStyle(.tint)
                     } description: {
-                        Text("Create a property to photograph rooms and keep an inventory of what’s inside.")
+                        Text(
+                            "Photograph each room, label the items, then share a PDF with your client. Your inventory stays on this device."
+                        )
                     } actions: {
                         Button("Add Property", systemImage: "plus") { adding = true }
                             .buttonStyle(.borderedProminent)
@@ -80,6 +82,7 @@ struct PropertiesView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Settings", systemImage: "gearshape") { settings = true }
                 }
+                ToolbarItem { WalkthroughButton() }
                 ToolbarItem {
                     Button("New Property", systemImage: "plus") { adding = true }
                         .keyboardShortcut("n")
@@ -99,9 +102,11 @@ struct PropertiesView: View {
                 } description: {
                     Text(
                         homes.isEmpty
-                            ? "Create a property to start your inventory." : "Choose a property from the sidebar.")
+                            ? "Create a property to start your inventory."
+                            : "Choose a property from the sidebar.")
                 } actions: {
-                    Button("Add Property", systemImage: "plus") { adding = true }.buttonStyle(.borderedProminent)
+                    Button("Add Property", systemImage: "plus") { adding = true }.buttonStyle(
+                        .borderedProminent)
                     if !homes.isEmpty { Button("Show Properties") { columns = .all } }
                 }
             }
@@ -129,26 +134,53 @@ struct PropertiesView: View {
 }
 
 struct PropertyRow: View {
+    @Environment(Storage.self) private var storage
     let home: Home
     var body: some View {
-        HStack(spacing: 12) {
-            Thumbnail(asset: home.cover, symbol: "house.fill", side: 52)
+        let _ = storage.revision
+        let items = home.items
+        let rooms = home.rooms.count
+        let remaining = items.filter { !$0.reviewed }.count
+        HStack(alignment: .center, spacing: 12) {
+            Thumbnail(asset: home.cover, symbol: "house.fill", side: 82)
             VStack(alignment: .leading, spacing: 4) {
                 Text(home.name).font(.headline)
-                Text("\(home.rooms.count) \(home.rooms.count == 1 ? "room" : "rooms") · \(home.total.usd)")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                if !home.items.isEmpty || home.pending != 0 {
+                if !home.address.isEmpty {
+                    Text(home.address).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Text(
+                    "\(rooms) \(rooms == 1 ? "room" : "rooms") · \(items.count) \(items.count == 1 ? "item" : "items")"
+                ).font(.caption).foregroundStyle(.secondary)
+                Text(home.total.usd).font(.subheadline.bold()).monospacedDigit()
+                if home.ready {
+                    Label("Report ready", systemImage: "checkmark.circle.fill").foregroundStyle(.tint).font(
+                        .caption.bold())
+                } else {
                     Label(
-                        home.ready
-                            ? "Reviewed"
-                            : "\(home.pending) unlabeled · \(home.items.filter { !$0.reviewed }.count) to review",
-                        systemImage: home.ready ? "checkmark.circle.fill" : "circle.dashed"
-                    )
-                    .font(.caption).foregroundStyle(.tint)
+                        home.pending + remaining == 0
+                            ? "Walkthrough ahead" : "\(home.pending) to label · \(remaining) to review",
+                        systemImage: "circle.dashed"
+                    ).font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }.padding(.vertical, 6)
+    }
+}
+
+struct NamedField: View {
+    let name: LocalizedStringKey
+    @Binding var value: String
+    init(_ name: LocalizedStringKey, text: Binding<String>) {
+        self.name = name
+        _value = text
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(name, text: $value, prompt: Text("Not recorded"))
+                .accessibilityLabel(Text(name))
         }
-        .padding(.vertical, 4)
     }
 }
 
@@ -163,20 +195,24 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Organizer on reports") {
-                    TextField("Name", text: $organizer)
-                    TextField("Business", text: $business)
-                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(
+                    NamedField("Name", text: $organizer)
+                    NamedField("Business", text: $business)
+                    NamedField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(
                         .never)
-                    TextField("Phone", text: $phone).keyboardType(.phonePad)
+                    NamedField("Phone", text: $phone).keyboardType(.phonePad)
                 }
                 Section("On this device") {
                     Label("Properties don’t sync between devices.", systemImage: "internaldrive")
+                    Text(
+                        "Deleting the app can erase your inventory. Export PDFs regularly. A PDF cannot restore editable records."
+                    ).font(.footnote).foregroundStyle(.secondary)
                     if let bytes = try? URL.documentsDirectory.resourceValues(forKeys: [
                         .volumeAvailableCapacityForImportantUsageKey
                     ]).volumeAvailableCapacityForImportantUsage {
                         LabeledContent("Available", value: bytes.formatted(.byteCount(style: .file)))
                     }
-                    LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
+                    LabeledContent(
+                        "Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
                 }
             }
             .navigationTitle("Settings")

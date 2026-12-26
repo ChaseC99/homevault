@@ -4,11 +4,13 @@ Open [CasaCentral.xcodeproj](CasaCentral.xcodeproj) in Xcode and select the **Ca
 
 ## Try the inventory workflow
 
-1. Under **Properties**, add a property, then a room. Use **Add Overview** for the room and **Add Items** for belongings. Use **Import** on a simulator without a camera.
-2. Tap a photo to start a draft. To combine photos, choose **Select**, tap them in any order and choose **Group as One Item**. The app uses capture order. **Undo Grouping** returns them to the grid and keeps any entered details.
-3. Enter a price per unit and a quantity. **Save** keeps a draft. **Mark Reviewed** confirms it. Editing the item clears its review.
-4. Attach a receipt from the camera, photo library or Files. Use **Read Text** to extract suggestions on device. A receipt total is never applied as a unit price. For serial numbers, read the relevant item photo.
-5. Under **Reports**, choose the property and inclusion options. Generate the PDF, then save it to Files or use the system share sheet to print or send it. A PDF is a client copy. It cannot restore an editable inventory.
+1. Under **Properties**, add a property and choose **Add Rooms**. Tap a preset repeatedly for numbered rooms or enter custom names. Remove unwanted entries from the tray and save the batch. The room list shows what still needs photography, labeling or review.
+2. Use the toolbar camera from Properties or Reports to choose a home and room. In a room, use **Add Overview** for the room or **Add Items** for belongings. Use **Import** on a simulator without a camera. Tap the zoom value to adjust magnification. The thumbnail count includes previously saved photos in that collection.
+3. **Done** after item capture opens **Label Photos**. Tap a photo to start a draft, or select several to group them in capture order. **Move Photos** can append to an existing item, move to another room or make overviews. Open an overview and choose **Move to Item Photos** to return it to the queue. **Undo Grouping** preserves entered details. The final save returns you to the previous screen.
+4. In an item, use **Choose Additional Room Photos** to append previously captured photos. Open a photo to change the cover or remove it. Undo removal before leaving the editor. The selected cover leads both the photo strip and the PDF.
+5. Attach a receipt from the camera, photo library or Files. On-device text recognition starts automatically. Check the suggested store and date. Choose **Use as Unit Price** or **Divide by** the quantity only if the receipt covers this item alone. Open a receipt to save its original. **Scan Serial Number** reads a temporary close-up without adding it to the report. Existing item photos can also be read.
+6. Search, filter by category and review status, or sort by name, quantity or unit price. Unknown prices appear last. **Review Items** starts with unreviewed items. Skip or save a draft to leave the item for later. **Mark as Draft** reopens a reviewed item. Editing details clears review automatically.
+7. Choose **Build Inventory Report** from the property or choose a property under **Reports**. Follow the outstanding photo and review links, check missing prices, then choose what to include. Generate the PDF and save it to Files or use the system share sheet to print or send it. A PDF is a client copy. It cannot restore an editable inventory.
 
 ## Data and recovery
 

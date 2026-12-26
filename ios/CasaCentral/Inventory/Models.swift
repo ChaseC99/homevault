@@ -76,7 +76,7 @@ enum InventoryV1: VersionedSchema {
         (assignments ?? []).filter { $0.item == nil && $0.role == .item }.sorted(by: Assignment.earlier)
     }
     var overviews: [Assignment] {
-        (assignments ?? []).filter { $0.role == .overview }.sorted(by: Assignment.earlier)
+        (assignments ?? []).filter { $0.role == .overview }.sorted(by: Assignment.earlier).leading(coverID)
     }
     var cover: MediaAsset? {
         (assignments ?? []).first { $0.asset?.id == coverID }?.asset ?? overviews.first?.asset
@@ -111,6 +111,7 @@ enum InventoryV1: VersionedSchema {
     var title: String { name.trimmed.isEmpty ? "Item \(number)" : name.trimmed }
     var photos: [Assignment] {
         (links ?? []).filter { $0.role == .item }.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
+            .leading(coverID)
     }
     var receipts: [Assignment] { (links ?? []).filter { $0.role == .receipt }.sorted(by: Assignment.earlier) }
     var cover: MediaAsset? { photos.first { $0.asset?.id == coverID }?.asset ?? photos.first?.asset }
@@ -168,4 +169,30 @@ extension String {
 
 extension Decimal {
     var usd: String { formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
+}
+
+extension Array where Element == Assignment {
+    /// Keep the capture sequence intact for undo, even when the user changes the cover.
+    func leading(_ cover: UUID?) -> Self {
+        guard let cover, let index = firstIndex(where: { $0.asset?.id == cover }), index != startIndex else {
+            return self
+        }
+        var ordered = self
+        ordered.insert(ordered.remove(at: index), at: 0)
+        return ordered
+    }
+}
+
+extension Room {
+    var remaining: Int { items.filter { !$0.reviewed }.count }
+    var progress: String {
+        let unlabeled = pending.count
+        if unlabeled > 0 {
+            return "\(unlabeled) \(unlabeled == 1 ? "photo" : "photos") to label"
+                + (remaining > 0 ? " · \(remaining) to review" : "")
+        }
+        if items.isEmpty { return overviews.isEmpty ? "Not photographed yet" : "Photographed · no items yet" }
+        return "\(items.count) \(items.count == 1 ? "item" : "items") · "
+            + (remaining > 0 ? "\(remaining) to review" : "All reviewed")
+    }
 }

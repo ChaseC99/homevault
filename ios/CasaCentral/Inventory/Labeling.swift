@@ -6,6 +6,7 @@ struct Labels: View {
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
     @Binding var group: Grouping?
+    @Binding var last: Grouping?
     @State private var error: String?
     @State private var inspected: MediaAsset?
     @State private var deleting = false
@@ -13,7 +14,10 @@ struct Labels: View {
     var body: some View {
         let _ = storage.revision
         Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 8) {
+            let single = room.pending.count == 1
+            LazyVGrid(
+                columns: [GridItem(single ? .flexible() : .adaptive(minimum: 90), spacing: 8)], spacing: 8
+            ) {
                 ForEach(Array(room.pending.enumerated()), id: \.element.id) { index, photo in
                     Button {
                         if selecting {
@@ -22,24 +26,34 @@ struct Labels: View {
                             label([photo.id])
                         }
                     } label: {
-                        Thumbnail(asset: photo.asset)
-                            .overlay(alignment: .topTrailing) {
-                                if selecting {
-                                    Image(
-                                        systemName: selected.contains(photo.id)
-                                            ? "checkmark.circle.fill" : "circle"
-                                    )
-                                    .font(.title2).symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, Color.accentColor)
-                                    .background(.black.opacity(0.32), in: Circle()).padding(5)
+                        HStack {
+                            Thumbnail(asset: photo.asset, side: single ? 90 : nil)
+                                .overlay(alignment: .topTrailing) {
+                                    if selecting {
+                                        Image(
+                                            systemName: selected.contains(photo.id)
+                                                ? "checkmark.circle.fill" : "circle"
+                                        )
+                                        .font(.title2).symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, Color.accentColor)
+                                        .background(.black.opacity(0.32), in: Circle()).padding(5)
+                                    }
                                 }
+                            if single {
+                                Text(selecting ? "Select photo" : "Label last photo").font(.headline)
+                                Spacer()
+                                if !selecting { Image(systemName: "chevron.right") }
                             }
+                        }.contentShape(.rect)
                     }
                     .accessibilityLabel(selecting ? "Select photo \(index + 1)" : "Label photo \(index + 1)")
                     .buttonStyle(.borderless)
                     .accessibilityAddTraits(selected.contains(photo.id) ? .isSelected : [])
                 }
             }
+            .accessibilityElement(children: .contain)
+            .sheet(item: $inspected) { Inspector(asset: $0) }
+            .problem($error)
             .padding(.vertical, 4)
             if selecting {
                 Button("Group as One Item", systemImage: "square.stack") { label(selected) }
@@ -85,13 +99,13 @@ struct Labels: View {
                 .buttonStyle(.borderless)
             }
         }
-        .sheet(item: $inspected) { Inspector(asset: $0) }
-        .problem($error)
     }
 
     private func label(_ ids: Set<UUID>, into item: Belonging? = nil) {
         do {
-            group = try storage.group(ids, in: room, into: item)
+            let change = try storage.group(ids, in: room, into: item)
+            last = change
+            if item == nil { group = change }
             selecting = false
             selected = []
         } catch { self.error = error.localizedDescription }
@@ -113,68 +127,88 @@ struct Labels: View {
     }
 }
 
-struct ItemList: View {
+struct LabelQueue: View {
+    @Environment(Storage.self) private var storage
+    @Environment(\.dismiss) private var dismiss
     let room: Room
+    @State private var group: Grouping?
+    @State private var last: Grouping?
     @State private var editor: Belonging?
-    @State private var review = false
-    @State private var filter = false
-    @State private var search = ""
-
-    private var results: [Belonging] {
-        room.items.filter { item in
-            (!filter || !item.reviewed)
-                && (search.isEmpty
-                    || [item.title, item.serial, item.category, item.brand, item.modelName, item.notes].joined(
-                        separator: " "
-                    ).localizedStandardContains(search))
-        }
-    }
+    @State private var error: String?
+    @State private var completed = false
 
     var body: some View {
-        Section("Items") {
-            if let first = room.items.first(where: { !$0.reviewed }) {
-                Button("Review Items", systemImage: "checklist") {
-                    review = true
-                    editor = first
+        let _ = storage.revision
+        NavigationStack {
+            List {
+                Section {
+                    Text(room.name).font(.headline)
+                    if completed {
+                        Label("All photos are labeled", systemImage: "checkmark.circle.fill").foregroundStyle(
+                            .tint)
+                    } else {
+                        Text(
+                            "Tap a photo to name an item. Select several to group them or add them to an existing item."
+                        )
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if let last, last.item.modelContext != nil, !last.item.isDeleted,
+                        last.item.room?.id == room.id, last.photos.isSubset(of: last.item.photos.map(\.id))
+                    {
+                        Button("Undo Photo Change", systemImage: "arrow.uturn.backward") {
+                            do {
+                                try storage.undo(last)
+                                self.last = nil
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
+                }
+                if !room.pending.isEmpty { Labels(room: room, group: $group, last: $last) }
+                if !room.items.isEmpty {
+                    Section("Items (\(room.items.count))") {
+                        ForEach(room.items) { item in
+                            Button {
+                                editor = item
+                            } label: {
+                                ItemRow(item: item)
+                            }.foregroundStyle(.primary)
+                        }
+                    }
                 }
             }
-            HStack {
-                TextField("Search items", text: $search)
-                Toggle("Needs review", isOn: $filter).toggleStyle(.button).font(.caption)
+            .navigationTitle("Label Photos")
+            .toolbar { Button("Done") { dismiss() } }
+            .fullScreenCover(item: $group) { change in LabelWorkspace(initial: change, last: $last) }
+            .sheet(item: $editor) { ItemEditor(item: $0) }
+            .problem($error)
+            .task(id: room.pending.isEmpty && group == nil && editor == nil) {
+                completed = room.pending.isEmpty && group == nil && editor == nil
+                guard completed else { return }
+                do {
+                    try await Task.sleep(for: .seconds(1.3))
+                    dismiss()
+                } catch {}
             }
-            ForEach(results) { item in
-                Button {
-                    review = false
-                    editor = item
-                } label: {
-                    HStack {
-                        Thumbnail(asset: item.cover, side: 50)
-                        VStack(alignment: .leading) {
-                            Text(item.title).font(.headline)
-                            Text(item.cents == nil ? "Price not recorded" : item.total.usd)
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: item.reviewed ? "checkmark.circle.fill" : "circle.dashed")
-                            .foregroundStyle(.tint).accessibilityLabel(item.reviewed ? "Reviewed" : "Needs review")
-                    }
-                }.foregroundStyle(.primary)
-            }
-        }
-        .sheet(item: $editor) { item in
-            ItemEditor(item: item, next: review ? { editor = $0 } : nil).id(item.id)
         }
     }
 }
 
 struct LabelWorkspace: View {
     @State private var current: Grouping
-    init(initial: Grouping) {
+    @Binding var last: Grouping?
+    init(initial: Grouping, last: Binding<Grouping?>) {
+        _last = last
         _current = State(initialValue: initial)
     }
     var body: some View {
-        ItemEditor(item: current.item, grouping: current, switchPhoto: { current = $0 })
-            .id(current.item.id)
+        ItemEditor(
+            item: current.item, grouping: current,
+            switchPhoto: {
+                current = $0
+                last = $0
+            }
+        )
+        .id(current.item.id)
     }
 }
 

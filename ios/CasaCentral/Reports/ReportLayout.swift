@@ -26,7 +26,9 @@ extension ReportWriter {
                     page("\(home.name) · \(room.name)")
                     text("\(room.name) · unassigned photos", 48, 40, 516, 20, heading)
                     rule(72, dark: true)
-                    text("Not labeled as items. Excluded from item counts and values.", 48, 86, 516, 9, dim: true)
+                    text(
+                        "Not labeled as items. Excluded from item counts and values.", 48, 86, 516, 9, dim: true
+                    )
                     y = 111
                 }
             }
@@ -87,7 +89,8 @@ extension ReportWriter {
         if needs > 0 || home.pending > 0 {
             if y > 668 { page(footer) }
             let needText = needs == 1 ? "1 item record needs details." : "\(needs) item records need details."
-            let photoText = home.pending == 1 ? "1 unassigned photo is" : "\(home.pending) unassigned photos are"
+            let photoText =
+                home.pending == 1 ? "1 unassigned photo is" : "\(home.pending) unassigned photos are"
             let note = "PARTIAL INVENTORY · \(needText) \(photoText) excluded from item counts and values."
             for row in wrap(note, width: 516, font: regular.withSize(9)) {
                 text(row, 48, y, 516, 9, dim: true)
@@ -131,7 +134,8 @@ extension ReportWriter {
             page("Photos and receipts for each item are on the pages after this table.")
             text(room.name, 48, 40, 240, 20, heading)
             text(
-                "\(home.name) · \(items.count) items · \(room.total.usd)", 304, 50, 260, 10, dim: true, right: true
+                "\(home.name) · \(items.count) \(items.count == 1 ? "item" : "items") · \(room.total.usd)", 304,
+                50, 260, 10, dim: true, right: true
             )
             rule(72, dark: true)
             y = 86
@@ -156,7 +160,8 @@ extension ReportWriter {
                     y += 20
                 }
                 slot(
-                    [image], x: 48 + CGFloat(index % 4) * 130.5, top: y, width: 124.5, height: 84, captions: false)
+                    [image], x: 48 + CGFloat(index % 4) * 130.5, top: y, width: 124.5, height: 84,
+                    captions: false)
                 if index % 4 == 3 || index == images.count - 1 { y += 100 }
             }
         }
@@ -220,7 +225,8 @@ extension ReportWriter {
         let receipt =
             item.receipts.isEmpty
             ? "None"
-            : !options.receipts ? "Not included" : first.contains(where: \.receipt) ? "Shown above" : "With photos"
+            : !options.receipts
+                ? "Not included" : first.contains(where: \.receipt) ? "Shown above" : "With photos"
         var columns = details(item, receipt)
         drawColumns(&columns, limit: 675)
         var hints = [String]()

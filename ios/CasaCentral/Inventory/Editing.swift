@@ -70,11 +70,34 @@ struct ItemDraft: Equatable {
     }
 }
 
+/// Only restore an earlier review if nothing else changed since the photo operation.
+struct ReviewSnapshot {
+    private let details: ItemDraft
+    private let cover: UUID?
+    private let links: Set<UUID>
+    private let room: UUID?
+    let reviewed: Bool
+
+    init(_ item: Belonging) {
+        details = ItemDraft(item)
+        cover = item.coverID
+        links = Set((item.links ?? []).map(\.id))
+        room = item.room?.id
+        reviewed = item.reviewed
+    }
+
+    func matches(_ item: Belonging) -> Bool {
+        details == ItemDraft(item) && item.coverID == cover && item.room?.id == room
+            && links == Set((item.links ?? []).map(\.id))
+    }
+}
+
 struct Grouping: Identifiable {
     let id = UUID()
     let item: Belonging
     let photos: Set<UUID>
     let created: Bool
+    let before: ReviewSnapshot
 }
 
 extension Storage {
@@ -87,13 +110,14 @@ extension Storage {
         return try write {
             let item = existing ?? Belonging(in: room)
             if existing == nil { context.insert(item) }
-            let start = (item.photos.last?.position ?? -1) + 1
+            let before = ReviewSnapshot(item)
+            let start = (item.photos.map(\.position).max() ?? -1) + 1
             for (i, photo) in selected.enumerated() {
                 photo.item = item
                 photo.position = start + i
             }
             item.reviewed = false
-            return Grouping(item: item, photos: ids, created: existing == nil)
+            return Grouping(item: item, photos: ids, created: existing == nil, before: before)
         }
     }
 
@@ -111,7 +135,7 @@ extension Storage {
             {
                 context.delete(item)
             } else {
-                item.reviewed = false
+                item.reviewed = group.before.reviewed && group.before.matches(item)
             }
         }
     }
@@ -128,6 +152,48 @@ extension Storage {
             item.number = (room.items.last?.number ?? 0) + 1
             item.room = room
             item.reviewed = false
+        }
+    }
+}
+
+struct RoomPlan: Identifiable {
+    let id = UUID()
+    let kind: String
+    let name: String
+
+    static func next(_ kind: String, custom: String = "", home: Home, pending: [RoomPlan]) -> Self {
+        let rooms = home.rooms
+        var number = rooms.filter { $0.kind == kind }.count + pending.filter { $0.kind == kind }.count + 1
+        var name = custom.trimmed
+        if name.isEmpty {
+            let names = Set(rooms.map(\.name) + pending.map(\.name))
+            repeat {
+                name = number == 1 ? kind : "\(kind) \(number)"
+                number += 1
+            } while names.contains(name)
+        }
+        return RoomPlan(kind: kind, name: name)
+    }
+}
+
+extension Storage {
+    func addRooms(_ plans: [RoomPlan], to home: Home) throws -> [Room] {
+        try write {
+            plans.map { plan in
+                let room = Room(plan.kind, in: home, custom: plan.name)
+                context.insert(room)
+                return room
+            }
+        }
+    }
+
+    func returnToQueue(_ photo: Assignment) throws {
+        guard let room = photo.room, photo.role == .overview, photo.item == nil else {
+            throw InventoryError("Choose a room overview.")
+        }
+        try write {
+            if room.coverID == photo.asset?.id { room.coverID = nil }
+            photo.purpose = Role.item.rawValue
         }
     }
 }

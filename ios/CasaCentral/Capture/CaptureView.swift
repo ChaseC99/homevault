@@ -9,7 +9,15 @@ struct CaptureView: View {
     let role: Role
     var item: Belonging?
     @State private var photos: [PhotosPickerItem] = []
-    @State private var count = 0
+    var finished: (() -> Void)?
+    var scanSerial: ((Original) -> Void)?
+    var receiptSaved: ((Assignment) -> Void)?
+    private var saved: [Assignment] {
+        if let item { return role == .receipt ? item.receipts : item.photos }
+        return role == .overview ? room.overviews : room.pending
+    }
+    private var latest: MediaAsset? { last ?? saved.max(by: Assignment.earlier)?.asset }
+    @State private var zoomOpen = false
     @State private var busy = false
     @State private var failed: Original?
     @State private var message: String?
@@ -22,12 +30,26 @@ struct CaptureView: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(room.name).font(.headline)
-                    Text(role == .overview ? "Room overviews" : role == .receipt ? "Receipts" : "Item photos")
-                        .foregroundStyle(.secondary)
+                    Text(
+                        scanSerial != nil
+                            ? "Scan serial number"
+                            : role == .overview
+                                ? "Room overviews" : role == .receipt ? "Receipts" : "Item photos"
+                    )
+                    .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.bordered).disabled(
-                    busy || failed != nil || !photos.isEmpty)
+                if scanSerial == nil {
+                    Text("\(saved.count) saved").font(.subheadline.monospacedDigit())
+                    Button {
+                        inspected = latest
+                    } label: {
+                        Thumbnail(asset: latest, side: 48)
+                    }.disabled(latest == nil).accessibilityLabel("Last saved photo")
+                        .accessibilityValue("\(saved.count) saved")
+                } else {
+                    Button("Cancel") { dismiss() }.disabled(busy)
+                }
             }
             .padding(.horizontal)
             ZStack {
@@ -40,7 +62,8 @@ struct CaptureView: View {
                         Text(reason)
                     } actions: {
                         if camera.denied {
-                            Link("Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
+                            Link(
+                                "Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
                         }
                     }
                 } else {
@@ -49,18 +72,31 @@ struct CaptureView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             if camera.ready {
-                Slider(value: Binding(get: { camera.zoom }, set: { camera.setZoom($0) }), in: 1...camera.maximum)
-                    .accessibilityLabel("Camera zoom").frame(maxWidth: 200)
+                HStack {
+                    if zoomOpen {
+                        Slider(
+                            value: Binding(get: { camera.zoom }, set: { camera.setZoom($0) }),
+                            in: 1...max(1.01, camera.maximum)
+                        )
+                        .accessibilityLabel("Camera zoom").frame(maxWidth: 200)
+                    }
+                    Button("\(camera.zoom.formatted(.number.precision(.fractionLength(0...1))))×") {
+                        zoomOpen.toggle()
+                    }
+                    .buttonStyle(.bordered).monospacedDigit().accessibilityLabel("Adjust zoom")
+                }
             }
             StorageWarning().font(.footnote)
-            Text(busy ? "Saving…" : "\(count) saved").font(.subheadline.monospacedDigit())
+            if busy { Text(scanSerial == nil ? "Saving…" : "Loading…").font(.subheadline) }
             HStack {
                 PhotosPicker(
-                    selection: $photos, selectionBehavior: .ordered, matching: .images,
+                    selection: $photos, maxSelectionCount: scanSerial == nil ? nil : 1,
+                    selectionBehavior: .ordered, matching: .images,
                     preferredItemEncoding: .current
                 ) {
-                    Label("Import", systemImage: "photo.on.rectangle").labelStyle(.iconOnly).font(.title2).frame(
-                        width: 60, height: 60)
+                    Label("Import", systemImage: "photo.on.rectangle").labelStyle(.iconOnly).font(.title2)
+                        .frame(
+                            width: 60, height: 60)
                 }.disabled(busy || failed != nil)
                 Spacer()
                 Button(action: shoot) {
@@ -72,16 +108,18 @@ struct CaptureView: View {
                 .opacity(camera.ready ? 1 : 0.4)
                 Spacer()
                 Button {
-                    inspected = last
+                    if let finished { finished() } else { dismiss() }
                 } label: {
-                    Thumbnail(asset: last, side: 60)
-                }
-                .disabled(last == nil).accessibilityLabel("Last saved photo")
+                    Image(systemName: "checkmark").font(.title2.bold()).frame(width: 60, height: 60)
+                        .background(Color.accentColor, in: Circle())
+                }.accessibilityLabel("Done").opacity(scanSerial == nil ? 1 : 0)
+                    .disabled(scanSerial != nil || busy || failed != nil || !photos.isEmpty)
+                    .accessibilityHidden(scanSerial != nil)
             }.padding(.horizontal, 30)
         }
         .padding(.vertical)
         .background(.black)
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
         .tint(.white)
         .interactiveDismissDisabled()
         .task { await camera.start() }
@@ -113,6 +151,7 @@ struct CaptureView: View {
     }
 
     private func shoot() {
+        zoomOpen = false
         busy = true
         camera.take { result in
             defer { busy = false }
@@ -121,10 +160,16 @@ struct CaptureView: View {
     }
 
     private func save(_ original: Original) throws {
+        if let scanSerial {
+            scanSerial(original)
+            dismiss()
+            return
+        }
         failed = original
-        last = try storage.save(original, room: room, role: role, item: item).asset
+        let link = try storage.save(original, room: room, role: role, item: item)
+        last = link.asset
         failed = nil
-        count += 1
+        if role == .receipt { receiptSaved?(link) }
     }
 
     private func importPhotos() {
