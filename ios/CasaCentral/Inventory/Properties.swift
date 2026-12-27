@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -11,7 +10,7 @@ struct PropertyForm: View {
     @State private var name = ""
     @State private var start = ""
     @State private var end = ""
-    @State private var picked: PhotosPickerItem?
+    @State private var loaded = false
     @State private var photo: Original?
     @State private var clearCover = false
     @State private var loading = false
@@ -38,13 +37,15 @@ struct PropertyForm: View {
                         Image(decorative: image, scale: 1).resizable().scaledToFit().frame(maxHeight: 150)
                         Button("Remove Photo", role: .destructive) {
                             photo = nil
-                            picked = nil
                             clearCover = true
                         }
                     }
-                    PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
-                        Label("Choose Photo", systemImage: "photo")
-                    }.disabled(loading)
+                    ExteriorPhotoMenu(
+                        replacing: photo != nil || (!clearCover && home?.cover != nil), loading: $loading
+                    ) { original in
+                        photo = original
+                        clearCover = false
+                    }
                 }
                 Section("Walkthrough") {
                     CalendarField(label: "Start date", value: $start)
@@ -68,19 +69,9 @@ struct PropertyForm: View {
                             })
                 }
             }
-            .onChange(of: picked) {
-                guard let picked else { return }
-                loading = true
-                Task {
-                    defer { loading = false }
-                    do {
-                        let data = try await picked.loadTransferable(type: Data.self)
-                        photo = try Original(data ?? Data())
-                        clearCover = false
-                    } catch { self.error = error.localizedDescription }
-                }
-            }
             .onAppear {
+                guard !loaded else { return }
+                loaded = true
                 if let home {
                     start = home.start
                     end = home.end
@@ -379,8 +370,7 @@ private struct PropertySummary: View {
     @Environment(Storage.self) private var storage
     let home: Home
     @Binding var report: Bool
-    @State private var exterior: PhotosPickerItem?
-    @State private var error: String?
+    @State private var loading = false
 
     var body: some View {
         let _ = storage.revision
@@ -389,17 +379,9 @@ private struct PropertySummary: View {
             if let cover = home.cover {
                 CoverImage(asset: cover).listRowInsets(EdgeInsets())
             } else {
-                PhotosPicker(selection: $exterior, matching: .images, preferredItemEncoding: .current) {
-                    Label("Add Cover Photo", systemImage: "photo.badge.plus")
-                }.task(id: exterior) {
-                    guard let exterior else { return }
-                    do {
-                        let original = try await Original(
-                            exterior.loadTransferable(type: Data.self) ?? Data())
-                        try Task.checkCancellation()
-                        try storage.write { storage.setExterior(original, on: home) }
-                    } catch is CancellationError {} catch { self.error = error.localizedDescription }
-                }.problem($error)
+                ExteriorPhotoMenu(replacing: false, loading: $loading) { original in
+                    try storage.write { storage.setExterior(original, on: home) }
+                }
             }
             if !home.address.trimmed.isEmpty, let maps = URL(string: "https://maps.apple.com/") {
                 Link(destination: maps.appending(queryItems: [URLQueryItem(name: "q", value: home.address)]))

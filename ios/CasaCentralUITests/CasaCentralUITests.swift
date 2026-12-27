@@ -338,6 +338,46 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Inventory Report"].waitForExistence(timeout: 5))
     }
 
+    func testExteriorCameraAndEmptyReport() {
+        launch()
+        tap("New Property")
+        let field = app.textFields["Property name"]
+        field.tap()
+        field.typeText("Garden House")
+        XCTAssertFalse(app.buttons["Use Current Location"].exists)
+        tap("Add Cover Photo")
+        XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 4), app.debugDescription)
+        tap("Take Photo")
+        tap("Take photo")
+        XCTAssertTrue(app.buttons["Change Cover Photo"].waitForExistence(timeout: 6))
+        XCTAssertEqual(field.value as? String, "Garden House")
+        let address = app.textFields["Address"]
+        address.tap()
+        address.typeText("1 Apple Park Way")
+        let match = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Apple Park Way'")).firstMatch
+        if match.waitForExistence(timeout: 4) {
+            captureScreen("Address suggestions")
+            match.tap()
+            XCTAssertNotEqual(address.value as? String, "1 Apple Park Way")
+        }
+        XCTAssertTrue((address.value as? String)?.contains("Apple Park Way") == true)
+        tap("Save")
+        let overview = app.buttons["Overview"]
+        XCTAssertTrue(overview.waitForExistence(timeout: 5))
+        if !app.buttons["Generate PDF"].exists { overview.tap() }
+        let generate = app.buttons["Generate PDF"].firstMatch
+        XCTAssertTrue(generate.waitForExistence(timeout: 5))
+        XCTAssertFalse(generate.isEnabled)
+        if !app.buttons["Inventory Report"].exists {
+            app.navigationBars["Overview"].buttons.firstMatch.tap()
+        }
+        tap("Inventory Report")
+        XCTAssertTrue(app.navigationBars["Inventory Report"].waitForExistence(timeout: 5))
+        XCTAssertFalse(generate.isEnabled)
+        tap("Close")
+        XCTAssertTrue(app.buttons["Inventory Report"].waitForExistence(timeout: 5))
+    }
+
     func testSerialScanFromPhotos() {
         checkSerialScan(photoCount: 2)
     }
