@@ -254,44 +254,33 @@ struct RoomForm: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Tap a room more than once to add numbered rooms.").foregroundStyle(.secondary)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                        ForEach(Self.types, id: \.self) { kind in
-                            let count =
-                                home.rooms.filter { $0.kind == kind }.count
-                                + plans.filter { $0.kind == kind }.count
-                            Button {
-                                add(kind)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        Image(systemName: Self.symbol(kind)).font(.title3)
-                                        Spacer()
-                                        Image(systemName: "plus").font(.caption)
-                                    }.foregroundStyle(.tint)
-                                    Text(kind).font(.subheadline.bold())
-                                    Text(count == 0 ? "None yet" : "\(count) in home").font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(.background, in: .rect(cornerRadius: 14))
-                            }.buttonStyle(.plain).accessibilityLabel(Text(kind)).accessibilityValue(
-                                "\(count) in home")
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Adding to \(home.name)").font(.headline)
+                        HStack {
+                            TextField("Custom room name", text: $custom).textFieldStyle(.roundedBorder)
+                                .submitLabel(.done)
+                                .onSubmit { if !custom.trimmed.isEmpty { add("Custom", name: custom) } }
+                            Button("Add") { add("Custom", name: custom) }.disabled(custom.trimmed.isEmpty)
                         }
-                    }
-                    HStack {
-                        TextField("Custom room name", text: $custom).textFieldStyle(.roundedBorder)
-                            .onSubmit { if !custom.trimmed.isEmpty { add("Custom", name: custom) } }
-                        Button("Add") { add("Custom", name: custom) }.disabled(custom.trimmed.isEmpty)
-                    }
-                }.padding()
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) {
+                        Text("Tap a room more than once to add numbered rooms.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        let existing = Dictionary(grouping: home.rooms, by: \.kind)
+                        let additions = Dictionary(grouping: plans, by: \.kind)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                            ForEach(Self.types, id: \.self) { kind in
+                                RoomTile(
+                                    kind: kind, count: existing[kind]?.count ?? 0,
+                                    added: additions[kind]?.count ?? 0
+                                ) { add(kind) }
+                            }
+                        }
+                    }.padding()
+                }
+                .background(Color(uiColor: .systemGroupedBackground))
+                .scrollDismissesKeyboard(.interactively)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Adding to \(home.name)").font(.headline)
                     if !plans.isEmpty {
                         ScrollViewReader { reader in
                             ScrollView(.horizontal) {
@@ -307,6 +296,7 @@ struct RoomForm: View {
                                     }
                                 }
                             }.scrollIndicators(.hidden)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .onChange(of: plans.count) {
                                     if let last = plans.last { reader.scrollTo(last.id) }
                                 }
@@ -333,6 +323,45 @@ struct RoomForm: View {
     private func add(_ type: String, name: String = "") {
         plans.append(.next(type, custom: name, home: home, pending: plans))
         if type == "Custom" { custom = "" }
+    }
+}
+
+private struct RoomTile: View {
+    let kind: String
+    let count: Int
+    let added: Int
+    let add: () -> Void
+
+    var body: some View {
+        Button(action: add) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: RoomForm.symbol(kind)).font(.title3)
+                    Spacer(minLength: 2)
+                    if added > 0 {
+                        Label("\(added)", systemImage: "checkmark")
+                            .font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(.tint.opacity(0.14), in: Capsule())
+                    } else {
+                        Image(systemName: "plus").font(.caption)
+                    }
+                }.foregroundStyle(.tint)
+                Text(kind).font(.subheadline.bold())
+                Text("\(count) in home").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                added > 0
+                    ? Color.accentColor.opacity(0.13) : Color(uiColor: .secondarySystemGroupedBackground),
+                in: .rect(cornerRadius: 14)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor.opacity(added > 0 ? 0.7 : 0))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(kind))
+        .accessibilityValue("\(count) in home, \(added) added")
     }
 }
 
