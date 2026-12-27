@@ -146,7 +146,10 @@ struct AssignPhotos: View {
                         }
                     }
                 }
-                Button("Delete Selected Photos", systemImage: "trash", role: .destructive) { deleting = true }
+                Button(
+                    photos.count == 1 ? "Delete Photos" : "Delete Selected Photos",
+                    systemImage: "trash", role: .destructive
+                ) { deleting = true }
             }
             .disabled(selected.isEmpty)
             .modifier(

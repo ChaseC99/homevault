@@ -68,8 +68,7 @@ struct PropertyForm: View {
                         .modifier(
                             DeleteConfirmation(
                                 name: home.name, showing: $deleting,
-                                contents:
-                                    "Permanently delete \(home.rooms.count) rooms, \(home.items.count) item records and all photos and receipts in this property?"
+                                contents: "All rooms, items, photos and receipts will be deleted. This cannot be undone."
                             ) {
                                 try storage.write { storage.context.delete(home) }
                                 dismiss()

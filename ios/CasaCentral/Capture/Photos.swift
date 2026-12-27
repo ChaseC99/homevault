@@ -129,9 +129,7 @@ struct DeleteMediaMenu: View {
                 do { try action() } catch { self.error = error.localizedDescription }
             }
         } message: {
-            Text(
-                "This removes the attachment from the inventory. The original is deleted if it isn’t used elsewhere."
-            )
+            Text("The original is kept only if used elsewhere.")
         }
         .problem($error)
     }

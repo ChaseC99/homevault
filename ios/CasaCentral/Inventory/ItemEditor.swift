@@ -201,9 +201,7 @@ struct ItemEditor: View {
                 }
             }
         } message: {
-            Text(
-                "The item, its details and any receipts will be permanently removed.\n\nIts photos will return to Photos to Sort in \(item.room?.name ?? "this room")."
-            )
+            Text("The item and receipts will be permanently deleted. Photos return to Photos to Sort.")
         }
         .problem($errorText)
     }

@@ -59,7 +59,7 @@ extension Storage {
 struct DeleteConfirmation: ViewModifier {
     let name: String
     @Binding var showing: Bool
-    var contents: String?
+    var contents: LocalizedStringKey = "This cannot be undone."
     let action: () throws -> Void
     @State private var error: String?
 
@@ -69,7 +69,7 @@ struct DeleteConfirmation: ViewModifier {
                 do { try action() } catch { self.error = error.localizedDescription }
             }
         } message: {
-            Text(contents ?? "This permanently removes the record and any photos or receipts used only here.")
+            Text(contents)
         }.problem($error)
     }
 }
@@ -102,8 +102,7 @@ struct RoomTools: View {
         .modifier(
             DeleteConfirmation(
                 name: room.name, showing: $deleting,
-                contents:
-                    "Permanently delete \(room.items.count) item records, \(room.pending.count + room.overviews.count + room.items.reduce(0) { $0 + $1.photos.count }) photos and \(room.items.reduce(0) { $0 + $1.receipts.count }) receipts from this room? Shared files are kept."
+                contents: "All items, photos and receipts in this room will be removed. This cannot be undone."
             ) { try storage.remove(room) }
         )
         .problem($error)

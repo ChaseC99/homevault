@@ -138,6 +138,28 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertEqual(app.buttons["Condition & notes"].value as? String, "Light wear")
     }
 
+    func testDeleteActionForRemainingPhotos() {
+        launch(["-longRoom"])
+        let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
+        XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
+        kitchen.tap()
+        tap("Add Items")
+        tap("Take photo")
+        tap("Take photo")
+        tap("Done")
+        tap("Sort photo 1")
+        tap("Photo Actions")
+        tap("Delete Selected Photos")
+        XCTAssertTrue(app.staticTexts["This cannot be undone."].waitForExistence(timeout: 4))
+        tap("Delete Photo")
+        tap("Sort photo 1")
+        tap("Photo Actions")
+        tap("Delete Photos")
+        tap("Delete Photo")
+        XCTAssertTrue(app.buttons["Add Items"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Photos to Sort"].exists)
+    }
+
     func testLastPhotoAndExistingItem() {
         launch(["-longRoom"])
         let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
