@@ -47,7 +47,7 @@ struct PropertyTitle: View {
     }
 }
 
-private struct PropertyPicker: View {
+struct PropertyPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Home.created, order: .reverse) private var homes: [Home]
     let currentID: UUID
@@ -106,9 +106,12 @@ private struct PropertyPicker: View {
                 adding = true
             } label: {
                 Label("Add Property", systemImage: "plus")
-                    .frame(maxWidth: .infinity, alignment: .leading).padding()
-                    .contentShape(.rect)
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding()
             .keyboardShortcut("n")
         }
         .sheet(

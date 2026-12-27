@@ -68,7 +68,7 @@ private struct PropertiesView: View {
                     }
                     .navigationTitle("Properties")
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        SettingsFooter(isPresented: $settings)
+                        NavigationFooter(settings: $settings)
                     }
                     .toolbar {
                         ToolbarItem {
@@ -223,27 +223,36 @@ struct NamedField: View {
     }
 }
 
-struct SettingsFooter: View {
-    @Binding var isPresented: Bool
+struct NavigationFooter: View {
+    @Binding var settings: Bool
+    var showProperties: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let stacked = typeSize >= .xxLarge
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
         VStack(spacing: 0) {
             Divider()
-            Button {
-                isPresented = true
-            } label: {
-                Label {
-                    Text("Settings")
-                } icon: {
-                    Image(systemName: "gearshape").foregroundStyle(.secondary)
+            layout {
+                if let showProperties {
+                    Button(action: showProperties) {
+                        Label("Properties", systemImage: "house")
+                            .frame(minHeight: 50).contentShape(.rect)
+                    }
+                    if !stacked { Spacer(minLength: 0) }
                 }
-                .labelStyle(.titleAndIcon)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                .contentShape(.rect)
+                Button { settings = true } label: {
+                    Label("Settings", systemImage: "gearshape")
+                        .frame(minHeight: 50).contentShape(.rect)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .labelStyle(.titleAndIcon)
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, 20)
     }
 }
 

@@ -412,7 +412,11 @@ final class CasaCentralUITests: XCTestCase {
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         tap("Done")
-        tap("Switch property")
+        let properties = app.buttons["Properties"].firstMatch
+        XCTAssertTrue(properties.waitForExistence(timeout: 5))
+        XCTAssertEqual(properties.frame.midY, settings.frame.midY, accuracy: 2)
+        properties.tap()
+        captureScreen("All properties")
         tap("Add Property")
         create("Maple Cottage at Lake Oswego")
         XCTAssertFalse(app.buttons["Add Items"].exists)

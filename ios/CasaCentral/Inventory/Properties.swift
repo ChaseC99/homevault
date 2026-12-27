@@ -150,6 +150,7 @@ struct RoomList: View {
     @Binding var settings: Bool
     let selectProperty: (UUID) -> Void
     @State private var adding = false
+    @State private var showingProperties = false
     @State private var columnWidth: CGFloat = 320
     @State private var search = ""
     @State private var sortByName = false
@@ -220,7 +221,7 @@ struct RoomList: View {
             }
             .listStyle(.sidebar)
             .listSectionSpacing(.compact)
-            SettingsFooter(isPresented: $settings)
+            NavigationFooter(settings: $settings) { showingProperties = true }
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.width
@@ -236,6 +237,12 @@ struct RoomList: View {
                 title.sharedBackgroundVisibility(.hidden)
             } else {
                 title
+            }
+        }
+        .sheet(isPresented: $showingProperties) {
+            PropertyPicker(currentID: home.id) { id in
+                showingProperties = false
+                selectProperty(id)
             }
         }
         .sheet(isPresented: $adding) {
