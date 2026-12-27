@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-enum InventoryV1: VersionedSchema {
-    static let versionIdentifier = Schema.Version(1, 0, 0)
+enum InventoryV2: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Home.self, Room.self, Belonging.self, MediaAsset.self, Assignment.self]
     }
@@ -44,7 +44,7 @@ enum InventoryV1: VersionedSchema {
     var items: [Belonging] { rooms.flatMap(\.items) }
     var total: Decimal { items.reduce(0) { $0 + $1.total } }
     var pending: Int { rooms.reduce(0) { $0 + $1.pending.count } }
-    var ready: Bool { !items.isEmpty && pending == 0 && items.allSatisfy(\.reviewed) }
+    var ready: Bool { !items.isEmpty && pending == 0 }
     var cover: MediaAsset? { assets?.first { $0.id == coverID } }
 }
 
@@ -99,7 +99,9 @@ enum InventoryV1: VersionedSchema {
     var store = ""
     var condition = ""
     var notes = ""
+    // Keep both legacy fields for SwiftData compatibility. The UI reads the actual item details.
     var reviewed = false
+    var flaggedForReview = false
     var coverID: UUID?
     @Relationship(inverse: \Assignment.item) var links: [Assignment]?
 
@@ -114,6 +116,7 @@ enum InventoryV1: VersionedSchema {
             .leading(coverID)
     }
     var receipts: [Assignment] { (links ?? []).filter { $0.role == .receipt }.sorted(by: Assignment.earlier) }
+    var hasReceipt: Bool { links?.contains { $0.role == .receipt } == true }
     var cover: MediaAsset? { photos.first { $0.asset?.id == coverID }?.asset ?? photos.first?.asset }
     var total: Decimal { Decimal(cents ?? 0) * Decimal(quantity) / 100 }
 }
@@ -184,15 +187,14 @@ extension Array where Element == Assignment {
 }
 
 extension Room {
-    var remaining: Int { items.filter { !$0.reviewed }.count }
     var progress: String {
-        let unlabeled = pending.count
-        if unlabeled > 0 {
-            return "\(unlabeled) \(unlabeled == 1 ? "photo" : "photos") to label"
-                + (remaining > 0 ? " · \(remaining) to review" : "")
+        let unsorted = pending.count
+        let count = items.count
+        if unsorted == 0 && count == 0 {
+            return overviews.isEmpty ? "Not photographed yet" : "Photographed · no items yet"
         }
-        if items.isEmpty { return overviews.isEmpty ? "Not photographed yet" : "Photographed · no items yet" }
-        return "\(items.count) \(items.count == 1 ? "item" : "items") · "
-            + (remaining > 0 ? "\(remaining) to review" : "All reviewed")
+        return unsorted > 0
+            ? "\(unsorted) \(unsorted == 1 ? "photo" : "photos") to sort"
+            : "\(count) \(count == 1 ? "item" : "items")"
     }
 }

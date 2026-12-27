@@ -23,7 +23,7 @@ struct ScaleTests {
         let start = Date()
         let homeID: UUID
         do {
-            let storage = try Storage(InventoryV1.open(url: url))
+            let storage = try Storage(InventoryV2.open(url: url))
             let home = Home("Scale \(photos)")
             storage.context.insert(home)
             homeID = home.id
@@ -47,7 +47,7 @@ struct ScaleTests {
                 }
             }
         }
-        let reopened = try Storage(InventoryV1.open(url: url))
+        let reopened = try Storage(InventoryV2.open(url: url))
         let saved = try #require(reopened.context.fetch(FetchDescriptor<Home>()).first)
         #expect(saved.assets?.count == photos + receipts)
         #expect(saved.items.count == items)

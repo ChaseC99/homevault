@@ -55,39 +55,85 @@ struct Thumbnail: View {
 struct Inspector: View {
     @Environment(\.dismiss) private var dismiss
     let asset: MediaAsset
-    @State private var scale = 1.0
-    @State private var initial = 1.0
+    var deleteName = "Photo"
+    var onDelete: (() throws -> Void)?
+    @State private var scale: CGFloat = 1
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geo in
-                if let data = asset.originalData, let image = UIImage(data: data) {
-                    ScrollView([.vertical, .horizontal]) {
-                        Image(uiImage: image).resizable().scaledToFit()
-                            .frame(width: geo.size.width * scale, height: geo.size.height * scale)
-                            .onTapGesture(count: 2) {
-                                scale = scale == 1 ? 3 : 1
-                                initial = scale
-                            }
+            ZoomablePhoto(asset: asset, scale: $scale)
+                .background(.black)
+                .toolbar {
+                    if let onDelete {
+                        ToolbarItem(placement: .topBarLeading) {
+                            DeleteMediaMenu(name: deleteName, action: onDelete)
+                        }
                     }
-                    .simultaneousGesture(
-                        MagnifyGesture().onChanged { value in
-                            scale = min(12, max(1, initial * value.magnification))
-                        }.onEnded { _ in initial = scale })
-                } else {
-                    ContentUnavailableView("Original unavailable", systemImage: "photo.badge.exclamationmark")
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("Zoom", systemImage: "plus.magnifyingglass") {
+                            scale = scale >= 8 ? 1 : scale * 2
+                        }
+                        Button("Done") { dismiss() }
+                    }
                 }
-            }
-            .background(.black)
-            .toolbar {
-                Button("Zoom", systemImage: "plus.magnifyingglass") {
-                    scale = scale >= 8 ? 1 : scale * 2
-                    initial = scale
+        }
+    }
+}
+
+struct ZoomablePhoto: View {
+    let asset: MediaAsset
+    @Binding var scale: CGFloat
+    @GestureState private var magnification: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { geo in
+            if let data = asset.originalData, let image = UIImage(data: data) {
+                let zoom = min(12, max(1, scale * magnification))
+                ScrollView([.vertical, .horizontal]) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
+                        .onTapGesture(count: 2) { scale = scale == 1 ? 3 : 1 }
                 }
-                Button("Done") { dismiss() }
+                // Let the room gallery handle horizontal swipes until the photo can pan.
+                .scrollDisabled(zoom == 1)
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .updating($magnification) { value, state, _ in state = value.magnification }
+                        .onEnded { scale = min(12, max(1, scale * $0.magnification)) })
+            } else {
+                ContentUnavailableView("Original unavailable", systemImage: "photo.badge.exclamationmark")
             }
         }
-        .preferredColorScheme(.dark)
+    }
+}
+
+struct DeleteMediaMenu: View {
+    let name: String
+    var convertToItem: (() throws -> Void)?
+    let action: () throws -> Void
+    @State private var confirming = false
+    @State private var error: String?
+
+    var body: some View {
+        Menu("More Actions", systemImage: "ellipsis") {
+            if let convertToItem {
+                Button("Convert to Item", systemImage: "shippingbox") {
+                    do { try convertToItem() } catch { self.error = error.localizedDescription }
+                }
+            }
+            Button("Delete \(name)", systemImage: "trash", role: .destructive) { confirming = true }
+        }
+        .alert("Delete \(name)?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete \(name)", role: .destructive) {
+                do { try action() } catch { self.error = error.localizedDescription }
+            }
+        } message: {
+            Text(
+                "This removes the attachment from the inventory. The original is deleted if it isn’t used elsewhere."
+            )
+        }
+        .problem($error)
     }
 }
 
@@ -114,116 +160,84 @@ struct CoverImage: View {
     }
 }
 
+enum RoomDestination: Hashable {
+    case photos
+    case assignPhotos(UUID)
+    case existing(Set<UUID>)
+    case item(Belonging)
+}
+
 struct RoomView: View {
     @Environment(Storage.self) private var storage
-    @State private var error: String?
     let room: Room
+    @Binding var path: [RoomDestination]
     @Binding var readingPosition: UUID?
     let viewportCenter: CGFloat
-    @State private var labeling = false
-    @State private var editor: Belonging?
-    @State private var reviewing = false
     @State private var capture: Role?
-    @State private var inspected: MediaAsset?
-    @State private var removing = false
+    @State private var headerVisible = true
+    @State private var appended: PhotoAddition?
 
     var body: some View {
         // Inverse relationship changes alone may not invalidate the room on iOS 18.
         let _ = storage.revision
+        let photos = room.pending
+        let items = room.items
         List {
             Section {
-                if let cover = room.cover { CoverImage(asset: cover).listRowInsets(EdgeInsets()) }
-                HStack {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(room.total.usd).font(.title.bold())
-                        Text(
-                            "\(room.items.count) \(room.items.count == 1 ? "item" : "items") · \(room.pending.count) unlabeled"
-                        )
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }.padding(.vertical, 4)
-                Button {
-                    capture = .item
-                } label: {
-                    Label("Add Items", systemImage: "camera.fill").labelStyle(.titleAndIcon)
-                        .foregroundStyle(Color(uiColor: .systemBackground)).frame(maxWidth: .infinity)
+                RoomHeader(room: room, itemCount: items.count, capture: $capture) {
+                    path.append(.photos)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
+                .onScrollVisibilityChange { headerVisible = $0 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            if !room.pending.isEmpty {
-                Button {
-                    labeling = true
-                } label: {
-                    HStack {
-                        HStack(spacing: -12) {
-                            ForEach(room.pending.prefix(3)) { photo in
-                                Thumbnail(asset: photo.asset, side: 42)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 11).stroke(.background, lineWidth: 2))
-                            }
-                        }
-                        Spacer()
-                        Text("Label \(room.pending.count) \(room.pending.count == 1 ? "Photo" : "Photos")")
-                            .bold()
-                        Image(systemName: "chevron.right").font(.caption)
-                    }
-                }
+            if !photos.isEmpty {
+                PhotosToSort(photos: photos) { path.append(.assignPhotos($0)) }
             }
-            Section("Room overviews (\(room.overviews.count))") {
-                if !room.overviews.isEmpty { PhotoStrip(links: room.overviews) { inspected = $0 } }
-                Button("Add Overview", systemImage: "photo.badge.plus") { capture = .overview }
-            }
-            if !room.items.isEmpty {
+            if !items.isEmpty {
                 ItemList(
-                    room: room, editor: $editor, reviewing: $reviewing,
+                    items: items,
                     readingPosition: $readingPosition, viewportCenter: viewportCenter)
             }
         }
         .listSectionSpacing(.compact)
+        .contentMargins(.top, 12, for: .scrollContent)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y <= -geometry.contentInsets.top
         } action: { _, atTop in
             if atTop { readingPosition = nil }
         }
         .navigationTitle(room.name)
-        .toolbar { RoomTools(room: room) }
-        .problem($error)
-        .sheet(item: $editor) { ItemEditor(item: $0) }
-        .sheet(isPresented: $reviewing) { ReviewSession(items: room.items) }
-        .fullScreenCover(isPresented: $labeling) { LabelQueue(room: room) }
-        .fullScreenCover(item: $capture) { role in
-            if role == .item { CaptureFlow(room: room) } else { CaptureView(room: room, role: role) }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(room.name).font(.headline).lineLimit(1)
+                    .opacity(headerVisible ? 0 : 1).accessibilityHidden(headerVisible)
+            }
+            ToolbarItem { RoomTools(room: room) }
         }
-        .sheet(item: $inspected) { asset in
-            Inspector(asset: asset)
-                .safeAreaInset(edge: .bottom) {
-                    VStack(spacing: 12) {
-                        Button(room.cover?.id == asset.id ? "Current Cover" : "Set as Room Cover") {
-                            do {
-                                try storage.write { room.coverID = asset.id }
-                                inspected = nil
-                            } catch { self.error = error.localizedDescription }
-                        }.buttonStyle(.borderedProminent).disabled(room.cover?.id == asset.id)
-                        Button("Move to Item Photos", systemImage: "photo.on.rectangle") {
-                            guard let link = room.overviews.first(where: { $0.asset?.id == asset.id }) else {
-                                return
-                            }
-                            do {
-                                try storage.returnToQueue(link)
-                                inspected = nil
-                            } catch { self.error = error.localizedDescription }
-                        }
-                        Button("Delete Overview", role: .destructive) { removing = true }
-                            .modifier(
-                                DeleteConfirmation(name: "Overview", showing: $removing) {
-                                    try storage.remove(room.overviews.filter { $0.asset?.id == asset.id })
-                                    inspected = nil
-                                })
-                    }.padding()
+        .navigationDestination(for: RoomDestination.self) { destination in
+            switch destination {
+            case .photos:
+                RoomPhotos(room: room) { path = [.assignPhotos($0)] }
+            case .assignPhotos(let photoID):
+                AssignPhotos(room: room, photoID: photoID) { item in
+                    appended = nil
+                    path = [.item(item)]
                 }
+            case .existing(let ids):
+                ExistingItemPicker(room: room, selected: ids) { addition in
+                    appended = addition
+                    path = [.item(addition.item)]
+                }
+            case .item(let item):
+                ItemEditor(item: item, appended: $appended)
+            }
         }
+        .onChange(of: path) {
+            if path.isEmpty { appended = nil }
+        }
+        .fullScreenCover(item: $capture) { role in CaptureView(room: room, role: role) }
     }
 }
 
@@ -231,29 +245,49 @@ extension Role: Identifiable { var id: String { rawValue } }
 
 struct PhotoStrip: View {
     let links: [Assignment]
-    let open: (MediaAsset) -> Void
+    var selectedID: UUID?
+    var side: CGFloat = 94
+    let open: (Assignment) -> Void
+    private let spacing: CGFloat = 10
+
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack {
-                ForEach(links) { link in
+            LazyHStack(spacing: spacing) {
+                ForEach(Array(links.enumerated()), id: \.element.id) { index, link in
+                    let selected = selectedID == link.id
                     Button {
-                        if let asset = link.asset { open(asset) }
+                        open(link)
                     } label: {
-                        Thumbnail(asset: link.asset, side: 94)
+                        Thumbnail(asset: link.asset, side: side)
                             .overlay(alignment: .bottomLeading) {
-                                if links.first?.id == link.id {
+                                if index == 0 {
                                     Text("Cover").font(.caption2.bold()).foregroundStyle(.white)
                                         .padding(.horizontal, 6).padding(.vertical, 3)
                                         .background(.black.opacity(0.7), in: Capsule()).padding(5)
                                 }
                             }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 11)
+                                    .strokeBorder(.tint, lineWidth: selected ? 3 : 0)
+                            }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        links.first?.id == link.id ? "View cover photo" : "View photo \(link.sequence + 1)")
+                    .accessibilityLabel(label(for: index))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .id(link.id)
                 }
             }
         }
+        .frame(maxWidth: max(0, CGFloat(links.count) * (side + spacing) - spacing))
+        .frame(height: side)
         .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func label(for index: Int) -> Text {
+        if selectedID != nil {
+            return index == 0 ? Text("Room cover") : Text("Room photo \(index + 1)")
+        }
+        return index == 0 ? Text("View cover photo") : Text("View photo \(index + 1)")
     }
 }

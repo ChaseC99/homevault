@@ -129,7 +129,6 @@ private struct PropertyRow: View {
     var body: some View {
         let items = home.items
         let pending = home.pending
-        let remaining = items.filter { !$0.reviewed }.count
         HStack(spacing: 12) {
             Thumbnail(asset: home.cover, symbol: "house.fill", side: 50)
             VStack(alignment: .leading, spacing: 3) {
@@ -143,8 +142,8 @@ private struct PropertyRow: View {
                 if home.ready {
                     Label("Report ready", systemImage: "checkmark.circle.fill")
                         .font(.caption).foregroundStyle(.tint)
-                } else if pending + remaining > 0 {
-                    Text("\(pending) to label · \(remaining) to review")
+                } else if pending > 0 {
+                    Text("^[\(pending) photo](inflect: true) to sort")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

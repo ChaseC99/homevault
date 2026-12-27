@@ -28,7 +28,7 @@ struct PropertyForm: View {
         NavigationStack {
             Form {
                 Section {
-                    NamedField("Property name", text: $name)
+                    NamedField("Property name", text: $name, prompt: "Enter a property name")
                     VStack(alignment: .leading) {
                         Text("Address").font(.caption).foregroundStyle(.secondary)
                         TextField("Address", text: $address, axis: .vertical).textContentType(
@@ -158,8 +158,7 @@ struct RoomList: View {
     private var results: [Room] {
         let filtered = home.rooms.filter { room in
             (search.isEmpty || room.name.localizedStandardContains(search))
-                && (!pendingOnly || room.items.isEmpty || !room.pending.isEmpty
-                    || room.items.contains { !$0.reviewed })
+                && (!pendingOnly || room.items.isEmpty || !room.pending.isEmpty)
         }
         return sortByName
             ? filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -202,15 +201,16 @@ struct RoomList: View {
                         NavigationLink(value: PropertyDestination.room(room.id)) {
                             HStack(spacing: 12) {
                                 Thumbnail(
-                                    asset: room.cover ?? room.items.first?.cover,
+                                    asset: room.cover,
                                     symbol: RoomForm.symbol(room.kind), side: 44)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(room.name).font(.headline)
                                     Text(room.progress).font(.caption)
                                         .foregroundStyle(
                                             selection == .room(room.id)
-                                                || (room.pending.isEmpty && room.remaining == 0)
-                                                ? Color.secondary : Color.accentColor)
+                                                ? AnyShapeStyle(.primary)
+                                                : AnyShapeStyle(room.pending.isEmpty
+                                                    ? Color.secondary : Color.accentColor))
                                 }
                             }
                         }
@@ -222,7 +222,11 @@ struct RoomList: View {
             .listSectionSpacing(.compact)
             SettingsFooter(isPresented: $settings)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            columnWidth = $0
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             let title = ToolbarItem(placement: .topBarLeading) {
@@ -391,7 +395,6 @@ private struct PropertySummary: View {
     var body: some View {
         let _ = storage.revision
         let items = home.items
-        let remaining = items.filter { !$0.reviewed }.count
         Section {
             if let cover = home.cover {
                 CoverImage(asset: cover).listRowInsets(EdgeInsets())
@@ -424,15 +427,14 @@ private struct PropertySummary: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Recorded value").font(.caption).foregroundStyle(.secondary)
                 Text(home.total.usd).font(.title.bold()).monospacedDigit()
-                Text(
-                    "\(items.count) \(items.count == 1 ? "item" : "items") · \(home.pending) unlabeled · \(remaining) to review"
-                )
+                Text("^[\(items.count) item](inflect: true) · \(home.pending) to sort")
                 .font(.subheadline).foregroundStyle(.secondary)
                 if home.ready {
                     Label("Report ready", systemImage: "checkmark.circle.fill").foregroundStyle(.tint)
                 }
             }.padding(.vertical, 4)
-            Button("Build Inventory Report", systemImage: "doc.richtext") { report = true }
+            Button("Generate PDF", systemImage: "doc.richtext") { report = true }
+                .disabled(items.isEmpty)
         }
     }
 }

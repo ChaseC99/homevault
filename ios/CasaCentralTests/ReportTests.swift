@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct ReportTests {
     @Test func layoutReference() async throws {
-        let storage = try Storage(InventoryV1.open(memory: true))
+        let storage = try Storage(InventoryV2.open(memory: true))
         let home = Home("Nguyen residence")
         storage.context.insert(home)
         home.address = "412 Oak Lane\nPortland, OR 97201"
@@ -43,7 +43,8 @@ struct ReportTests {
                 item.store = "Sample store"
                 item.condition = "Good"
                 item.notes = "Wall-mounted above fireplace. Original box kept in garage."
-                item.reviewed = true
+            } else {
+                item.flaggedForReview = true
             }
         }
         try add("Landscape television", [landscape, portrait, landscape, portrait, portrait], [receipt, pages])
@@ -72,6 +73,8 @@ struct ReportTests {
             #expect(strings[index].contains("Page \(index + 1) of 16"))
         }
         #expect(strings[0].contains("HOMEOWNER"))
+        #expect(!strings[0].contains("flagged") && !strings[0].contains("PARTIAL INVENTORY"))
+        #expect(strings[0].contains("1 without a recorded purchase price"))
         #expect(strings[0].contains("11-18-2026"))
         #expect(strings[1].contains("03-14-2024"))
         #expect(strings[2].contains("Photo 1 of 5"))

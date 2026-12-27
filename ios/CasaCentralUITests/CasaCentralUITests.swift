@@ -12,8 +12,157 @@ final class CasaCentralUITests: XCTestCase {
 
     private func tap(_ name: String) {
         let button = app.buttons[name].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 6), "\(name) missing\n\(app.debugDescription)")
+        XCTAssertTrue(
+            button.exists || button.waitForExistence(timeout: 6), "\(name) missing\n\(app.debugDescription)")
         button.tap()
+    }
+
+    private func back(from title: String) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), app.debugDescription)
+        bar.buttons.firstMatch.tap()
+    }
+
+    func testInventoryFirstRoomPhotos() {
+        launch(["-longRoom"])
+        let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
+        XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
+        kitchen.tap()
+        let tile = app.buttons["Add Room Photo"]
+        let photos = app.buttons["Room Photos"]
+        let count = app.staticTexts["24 items"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(count.exists)
+        XCTAssertLessThan(abs(tile.frame.midY - app.buttons["Add Items"].frame.midY), 10)
+        XCTAssertFalse(app.buttons["Add Overview"].exists)
+        captureScreen("Inventory without room photos")
+        tap("Add Room Photo")
+        XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 4))
+        tap("Take Photo")
+        tap("Take photo")
+        tap("Done")
+        XCTAssertTrue(photos.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(photos.value as? String, "1 photo")
+        XCTAssertFalse(app.buttons["Photos to Sort"].exists)
+        tap("Room Photos")
+        tap("Add Room Photo")
+        tap("Take Photo")
+        tap("Take photo")
+        tap("Done")
+        let gallery = app.buttons["Add Room Photo"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -240))
+        let second = app.buttons["Room photo 2"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        gallery.press(forDuration: 0.05, thenDragTo: gallery.withOffset(CGVector(dx: -155, dy: 0)),
+                      withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 4), app.debugDescription)
+        gallery.press(forDuration: 0.05, thenDragTo: gallery.withOffset(CGVector(dx: 155, dy: 0)),
+                      withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["Room cover"].wait(for: \.isSelected, toEqual: true, timeout: 4))
+        tap("Room photo 2")
+        XCTAssertTrue(app.buttons["Room photo 2"].isSelected)
+        captureScreen("Choose room cover")
+        tap("Set as Room Cover")
+        XCTAssertTrue(app.buttons["Room cover"].isSelected)
+        back(from: "Room Photos")
+        XCTAssertTrue(photos.waitForExistence(timeout: 5))
+        XCTAssertEqual(photos.value as? String, "2 photos")
+        captureScreen("Inventory with room photos")
+        tap("Room Photos")
+        tap("More Actions")
+        tap("Delete Room Photo")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Room photo 2"].exists)
+        tap("More Actions")
+        tap("Delete Room Photo")
+        app.alerts.buttons["Delete Room Photo"].tap()
+        XCTAssertTrue(app.buttons["Room photo 2"].waitForNonExistence(timeout: 4))
+        tap("More Actions")
+        tap("Convert to Item")
+        XCTAssertTrue(app.buttons["Create Item"].waitForExistence(timeout: 5))
+        back(from: "Assign Photos")
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sort photo 1"].exists)
+        XCTAssertTrue(count.exists)
+        tap("Search items")
+        let field = app.textFields["Search items"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("Plate 24")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+            .waitForExistence(timeout: 4))
+        tap("Cancel")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+            .waitForExistence(timeout: 4))
+    }
+
+    func testLastPhotoAndExistingItem() {
+        launch(["-longRoom"])
+        let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
+        XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
+        kitchen.tap()
+        tap("Add Items")
+        tap("Take photo")
+        tap("Done")
+        let last = app.buttons["Sort photo 1"]
+        let count = app.staticTexts["24 items"]
+        tap("Sort photo 1")
+        back(from: "Assign Photos")
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertTrue(count.exists)
+        tap("Sort photo 1")
+        let name = app.textFields["Item name"]
+        name.tap()
+        name.typeText("Unsaved")
+        back(from: "Assign Photos")
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertTrue(count.exists)
+        tap("Sort photo 1")
+        XCTAssertFalse(app.buttons["Create Item"].isEnabled)
+        tap("Add to Existing Item")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5), app.debugDescription)
+        plate.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(name.value as? String, "Plate 1")
+        XCTAssertTrue(app.buttons["View cover photo"].exists)
+        XCTAssertFalse(app.switches["Flag for review"].exists)
+        XCTAssertFalse(app.textFields["Unit price"].exists)
+        let category = app.textFields["Category"]
+        category.tap()
+        category.typeText("Kitchenware\n")
+        back(from: "Item Details")
+        XCTAssertTrue(count.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(last.exists)
+        XCTAssertFalse(app.staticTexts["Photos to Sort (0)"].exists)
+        plate.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5))
+        XCTAssertEqual(category.value as? String, "Kitchenware")
+        tap("Purchase")
+        let price = app.textFields["Unit price"]
+        XCTAssertTrue(price.waitForExistence(timeout: 4), app.debugDescription)
+        price.tap()
+        price.typeText("39.95")
+        tap("Purchase")
+        XCTAssertTrue(price.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["Purchase"].value as? String, "$39.95")
+        back(from: "Item Details")
+        XCTAssertTrue(plate.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        plate.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5))
+        XCTAssertFalse(price.exists)
+        captureScreen("Saved item details")
+        tap("Purchase")
+        XCTAssertTrue(price.waitForExistence(timeout: 4))
+        XCTAssertEqual(price.value as? String, "39.95")
+        captureScreen("Purchase details")
+        back(from: "Item Details")
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        tap("Filter items")
+        tap("Missing price")
+        XCTAssertTrue(plate.waitForNonExistence(timeout: 4))
+        tap("Reset")
+        XCTAssertTrue(plate.waitForExistence(timeout: 4))
     }
 
     func testCapture() {
@@ -31,49 +180,201 @@ final class CasaCentralUITests: XCTestCase {
         tap("Take photo")
         XCTAssertEqual(app.buttons["Last saved photo"].value as? String, "2 saved")
         tap("Done")
-        XCTAssertTrue(app.navigationBars["Label Photos"].waitForExistence(timeout: 5), app.debugDescription)
-        captureScreen("Label Photos")
-        tap("Select")
-        tap("Select photo 2")
-        XCTAssertTrue(app.buttons["Group as One Item"].isEnabled, app.debugDescription)
-        tap("Select photo 1")
-        tap("Group as One Item")
-        tap("Undo Grouping")
-        tap("Label photo 1")
+        let photo = app.buttons["Sort photo 1"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
+        let sidebarVisible = app.buttons["Switch property"].exists
+        captureScreen("Room with Photos to Sort")
+        tap("Photos to Sort")
+        XCTAssertTrue(app.buttons["Photo 1"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Photo 1"].isSelected)
+        back(from: "Assign Photos")
+        tap("Sort photo 2")
+        XCTAssertTrue(app.buttons["Photo 2"].isSelected)
+        XCTAssertTrue(app.navigationBars["Assign Photos"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["Switch property"].exists, sidebarVisible)
+        XCTAssertFalse(app.buttons["Create Item"].isEnabled)
+        tap("Photo 1")
+        XCTAssertTrue(app.staticTexts["2 selected"].exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["View full photo"].exists)
+        XCTAssertEqual(app.textFields["Item name"].placeholderValue, "Item name")
+        captureScreen("Selected photos")
         let name = app.textFields["Item name"]
+        name.tap()
+        name.typeText("Lamp")
+        captureScreen("Assign Photos")
+        tap("Create Item")
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(name.value as? String, "Lamp")
+        XCTAssertEqual(app.buttons["Switch property"].exists, sidebarVisible)
+        XCTAssertTrue(app.buttons["Add Photos"].exists)
+        XCTAssertFalse(app.buttons["Label Next Photo"].exists)
+        XCTAssertFalse(app.buttons["Mark Reviewed"].exists)
+        XCTAssertFalse(app.navigationBars.staticTexts["Saved"].exists)
+        captureScreen("Item editor")
+        tap("Item Actions")
+        tap("Remove Item")
+        captureScreen("Remove item")
+        app.alerts.buttons["Cancel"].tap()
+        tap("Item Actions")
+        tap("Remove Item")
+        app.alerts.buttons["Remove Item"].tap()
+        XCTAssertTrue(app.buttons["Sort photo 2"].waitForExistence(timeout: 5))
+        tap("Sort photo 1")
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Lamp")
-        tap("Save")
-        XCTAssertTrue(app.buttons["Label photo 1"].waitForExistence(timeout: 5))
-        tap("Label photo 1")
-        tap("Undo Grouping")
-        XCTAssertTrue(app.buttons["Label photo 1"].waitForExistence(timeout: 5))
-        tap("Done")
-        XCTAssertTrue(
-            app.staticTexts["1 item · 1 unlabeled"].firstMatch.waitForExistence(timeout: 5),
-            app.debugDescription)
+        tap("Create Item")
+        back(from: "Item Details")
+        XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
+        let lamp = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lamp'")).firstMatch
+        XCTAssertTrue(lamp.waitForExistence(timeout: 5), app.debugDescription)
+        lamp.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["Switch property"].exists, sidebarVisible)
+        XCTAssertEqual(name.value as? String, "Lamp")
+        tap("View cover photo")
+        XCTAssertTrue(app.buttons["More Actions"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Delete Photo"].exists)
+        tap("More Actions")
+        tap("Delete Photo")
+        app.alerts.buttons["Cancel"].tap()
+        tap("More Actions")
+        tap("Delete Photo")
+        app.alerts.buttons["Delete Photo"].tap()
+        tap("Undo Photo Removal")
+        XCTAssertTrue(app.buttons["View cover photo"].waitForExistence(timeout: 4))
+        back(from: "Item Details")
+        XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["1 item"].exists)
+        XCTAssertFalse(app.staticTexts["Needs review"].exists)
         captureScreen("Room")
         tap("Sort items")
         tap("Name Z–A")
         tap("Filter items")
-        tap("Reviewed")
+        tap("Missing photo")
         XCTAssertTrue(app.staticTexts["No matching items"].firstMatch.waitForExistence(timeout: 4))
         tap("Reset")
         if !app.buttons["Inventory Report"].exists {
             app.navigationBars["Living Room"].buttons.firstMatch.tap()
         }
         tap("Inventory Report")
-        XCTAssertTrue(app.buttons["Finish Details"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Generate PDF"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Start Walkthrough"].exists)
+        XCTAssertFalse(app.buttons["Finish Details"].exists)
         captureScreen("Report options")
-        tap("Finish Details")
-        tap("Skip")
         tap("Generate PDF")
         XCTAssertTrue(
             app.buttons["Save to Files"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
         captureScreen("Report")
-        tap("Done")
+        tap("Close")
         XCTAssertTrue(app.buttons["Inventory Report"].waitForExistence(timeout: 5))
+    }
+
+    func testSerialScanFromPhotos() {
+        checkSerialScan(photoCount: 2)
+    }
+
+    func testSerialScanFromOnlyPhoto() {
+        checkSerialScan(photoCount: 1)
+    }
+
+    private func checkSerialScan(photoCount: Int) {
+        launch(["-longRoom"])
+        let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
+        XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
+        kitchen.tap()
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 6))
+        plate.tap()
+        tap("Add Photos")
+        tap("Take Photo")
+        for _ in 0..<photoCount { tap("Take photo") }
+        tap("Done")
+        let scan = app.buttons["Scan"]
+        for _ in 0..<3 {
+            if scan.isHittable { break }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(scan.isHittable, app.debugDescription)
+        XCTAssertFalse(app.buttons["Scan Serial Number"].exists)
+        let serial = app.textFields["Serial number"]
+        serial.tap()
+        serial.typeText("S123")
+        tap("Scan")
+        XCTAssertTrue(app.buttons["Take Photo"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Photo Library"].exists)
+        captureScreen("Serial scan sources")
+        tap("From Item Photos")
+        if photoCount > 1 {
+            let photo = app.buttons["Scan photo 2"]
+            XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            photo.tap()
+        }
+        XCTAssertTrue(app.buttons["Dismiss scan"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(serial.value as? String, "S123")
+        tap("Dismiss scan")
+        XCTAssertFalse(app.staticTexts["Read Serial from Item Photos"].exists)
+    }
+
+    func testItemAttachments() {
+        launch(["-longRoom"])
+        let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
+        XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
+        kitchen.tap()
+        tap("Add Items")
+        tap("Take photo")
+        tap("Done")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 6), app.debugDescription)
+        plate.tap()
+        tap("Add Photos")
+        XCTAssertTrue(app.buttons["Take Photo"].waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(app.buttons["Photo Library"].exists)
+        tap("Photos to Sort")
+        XCTAssertTrue(app.navigationBars["Photos to Sort"].waitForExistence(timeout: 5))
+        let photo = app.buttons["Photo 1"]
+        XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        photo.tap()
+        XCTAssertTrue(photo.wait(for: \.isSelected, toEqual: true, timeout: 4), app.debugDescription)
+        tap("Add 1")
+        XCTAssertTrue(app.buttons["View cover photo"].waitForExistence(timeout: 5))
+        tap("Brand & model")
+        let brand = app.textFields["Brand"]
+        XCTAssertTrue(brand.waitForExistence(timeout: 4))
+        brand.tap()
+        brand.typeText("Heath\n")
+        let model = app.textFields["Model"]
+        model.tap()
+        model.typeText("Coupe\n")
+        tap("Brand & model")
+        let serial = app.textFields["Serial number"]
+        serial.tap()
+        serial.typeText("C-104\n")
+        let receipt = app.buttons["Add Receipt"]
+        if !receipt.isHittable { app.swipeUp() }
+        tap("Add Receipt")
+        XCTAssertTrue(app.buttons["Choose from Files"].waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(app.buttons["Photo Library"].exists)
+        tap("Take Photo")
+        tap("Take photo")
+        tap("Done")
+        XCTAssertTrue(app.buttons["Receipt 1"].waitForExistence(timeout: 5), app.debugDescription)
+        back(from: "Item Details")
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        XCTAssertTrue(app.buttons["Receipts"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(app.buttons["Receipts"].value as? String, "1 attached")
+        XCTAssertEqual(serial.value as? String, "C-104")
+        XCTAssertFalse(brand.exists)
+        captureScreen("Item with receipt and serial number")
+        tap("Brand & model")
+        XCTAssertEqual(brand.value as? String, "Heath")
+        XCTAssertEqual(model.value as? String, "Coupe")
+        tap("Item Actions")
+        tap("Remove Item")
+        app.alerts.buttons["Remove Item"].tap()
+        XCTAssertTrue(app.buttons["Sort photo 1"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["23 items"].exists)
     }
 
     func testPropertySwitcher() {

@@ -27,13 +27,18 @@ struct ReportScreen: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let wide = proxy.size.width >= 750
+            let wide = proxy.size.width >= 750 && pdf != nil
             let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                if wide || pdf == nil {
-                    controls.frame(width: wide ? 330 : nil)
+                if wide || pdf == nil || showOptions {
+                    ReportControls(
+                        home: home, options: $options, stale: stale, generated: pdf != nil,
+                        previewVisible: wide, busy: exporting != nil,
+                        generate: generate, cancel: { exporting?.cancel() }
+                    )
+                    .frame(width: wide ? 330 : nil)
                 }
-                if let pdf {
+                if let pdf, wide || !showOptions {
                     PDFPreview(document: pdf)
                         .safeAreaInset(edge: .bottom) {
                             if !wide {
@@ -51,19 +56,12 @@ struct ReportScreen: View {
                                 ).padding()
                             }
                         }
-                } else if wide {
-                    ContentUnavailableView(
-                        "Report preview", systemImage: "doc.richtext",
-                        description: Text("Choose what to include, then generate your PDF."))
                 }
             }
         }
-        .navigationTitle(home.name)
+        .navigationTitle("Inventory Report")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if file == nil {
-                ToolbarItem { WalkthroughButton(propertyID: home.id).disabled(exporting != nil) }
-            }
             if file != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Save to Files", systemImage: "folder") { saving = true }.disabled(
@@ -72,13 +70,6 @@ struct ReportScreen: View {
                         stale || exporting != nil)
                 }
             }
-        }
-        .sheet(isPresented: $showOptions) {
-            NavigationStack {
-                controls.navigationTitle("Report Options").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Done") { showOptions = false }.disabled(exporting != nil) }
-            }
-            .interactiveDismissDisabled(exporting != nil)
         }
         .sheet(isPresented: $saving) {
             if let file { SaveReport(url: file.url) }
@@ -97,13 +88,12 @@ struct ReportScreen: View {
         }
     }
 
-    private var controls: some View {
-        ReportControls(
-            home: home, options: $options, stale: stale, generated: pdf != nil,
-            busy: exporting != nil, generate: generate, cancel: { exporting?.cancel() })
-    }
-
     private func generate() {
+        guard !home.items.isEmpty, exporting == nil else { return }
+        if pdf != nil && !stale {
+            showOptions = false
+            return
+        }
         let revision = storage.revision
         let settings = current
         exporting = Task {
@@ -134,100 +124,57 @@ private struct ReportControls: View {
     @Binding var options: ReportOptions
     let stale: Bool
     let generated: Bool
+    let previewVisible: Bool
     let busy: Bool
     @Environment(Storage.self) private var storage
-    @State private var labeling: Room?
-    @State private var review = false
     let generate: () -> Void
     let cancel: () -> Void
 
     var body: some View {
         let _ = storage.revision
         let items = home.items
-        let needs = items.filter { !$0.reviewed }.count
         let missing = items.filter { $0.cents == nil }.count
         let receipts = items.reduce(0) { $0 + $1.receipts.count }
-        let rooms = home.rooms.filter { !$0.pending.isEmpty }
         VStack(spacing: 0) {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        LabeledContent("Inventory value", value: home.total.usd).font(.headline)
-                        Text(
-                            "\(items.count) \(items.count == 1 ? "item" : "items") · \(missing) without prices · \(receipts) \(receipts == 1 ? "receipt" : "receipts")"
-                        )
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
-                    if home.ready {
-                        Label("Report ready", systemImage: "checkmark.circle.fill").foregroundStyle(.tint)
-                    } else if items.isEmpty && rooms.isEmpty {
-                        Text("No items yet. Add photos and label them to start your inventory.")
-                            .foregroundStyle(.secondary)
+                    Text(home.name).font(.headline)
+                    LabeledContent("Inventory value", value: home.total.usd)
+                    Text(
+                        "\(items.count) \(items.count == 1 ? "item" : "items") · \(home.pending) to sort · \(receipts) \(receipts == 1 ? "receipt" : "receipts")"
+                    )
+                    .font(.subheadline).foregroundStyle(.secondary)
+                } footer: {
+                    if items.isEmpty {
+                        Text("Create at least one item in a room to generate a PDF.")
+                    } else if missing > 0 {
+                        Text("Items without a price appear in the report but don’t count toward the total.")
                     }
-                }
-                if let first = rooms.first {
-                    Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(
-                                home.pending == 1
-                                    ? "1 photo needs a label" : "\(home.pending) photos need labels"
-                            ).font(.headline)
-                            Text(
-                                "Unlabeled photos don’t count toward totals. When included, they follow each room’s items."
-                            )
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        if rooms.count == 1 {
-                            Button("Label Photos · \(first.name)") { labeling = first }
-                        } else {
-                            Menu("Label Photos", systemImage: "photo.on.rectangle") {
-                                ForEach(rooms) { room in
-                                    Button("\(room.name) (\(room.pending.count))") { labeling = room }
-                                }
-                            }
-                        }
-                    }.disabled(busy)
-                }
-                if needs > 0 {
-                    Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(needs == 1 ? "1 item needs review" : "\(needs) items need review").font(
-                                .headline)
-                            Text("Drafts include the details you’ve recorded.").font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Button("Finish Details", systemImage: "checklist") { review = true }
-                    }.disabled(busy)
                 }
                 Section("Include") {
                     Toggle("Cover details", isOn: $options.cover)
                     Toggle("Room overviews", isOn: $options.overviews)
-                    Toggle("Item and unlabeled photos", isOn: $options.photos)
+                    Toggle("Item photos and Photos to Sort", isOn: $options.photos)
                     Toggle("Receipts", isOn: $options.receipts)
                 }.disabled(busy)
-                Section {
-                    Text(
-                        "Totals include recorded unit prices multiplied by quantity. Unknown prices are excluded."
-                    )
-                    .font(.footnote).foregroundStyle(.secondary)
-                }.listRowBackground(Color.clear)
             }
             .listSectionSpacing(.compact)
-            .sheet(item: $labeling) { room in LabelQueue(room: room) }
-            .sheet(isPresented: $review) { ReviewSession(items: items) }
             HStack {
                 if busy {
                     ProgressView("Generating PDF…")
                     Spacer()
                     Button("Cancel", action: cancel)
+                } else if previewVisible && !stale {
+                    Label("PDF up to date", systemImage: "checkmark.circle").foregroundStyle(.secondary)
                 } else {
                     Button(action: generate) {
                         Label(
-                            generated && stale ? "Update Preview" : "Generate PDF", systemImage: "doc.richtext"
+                            generated ? (stale ? "Update PDF" : "View PDF") : "Generate PDF",
+                            systemImage: "doc.richtext"
                         )
                         .foregroundStyle(Color(uiColor: .systemBackground))
                         .frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(items.isEmpty)
                 }
             }
             .padding().background(.bar)

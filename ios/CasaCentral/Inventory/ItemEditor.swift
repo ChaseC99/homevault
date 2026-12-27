@@ -39,18 +39,11 @@ struct ItemEditor: View {
     @Environment(Storage.self) private var storage
     @Environment(\.dismiss) private var dismiss
     let item: Belonging
-    var grouping: Grouping?
-    let remaining: Int
-    var next: (() -> Void)?
+    @Binding var appended: PhotoAddition?
     @State private var choosing = false
-    @State private var appended: Grouping?
     @State private var removed: RemovedPhoto?
     @State private var inspectingReceipt: Assignment?
-    @State private var scanning = false
-    @State private var serialImage: Original?
-    @State private var serialResult: String?
     @State private var reader = ReceiptReader()
-    var switchPhoto: ((Grouping) -> Void)?
     @State private var draft: ItemDraft
     @State private var saved: ItemDraft
     @State private var message: String?
@@ -58,213 +51,149 @@ struct ItemEditor: View {
     @State private var inspect: MediaAsset?
     @State private var capture: Role?
     @State private var discard = false
-    @State private var deleting = false
+    @State private var loading = false
     @State private var removing = false
 
-    init(
-        item: Belonging, grouping: Grouping? = nil, remaining: Int = 0, next: (() -> Void)? = nil,
-        switchPhoto: ((Grouping) -> Void)? = nil
-    ) {
+    init(item: Belonging, appended: Binding<PhotoAddition?>) {
         self.item = item
-        self.grouping = grouping
-        self.remaining = remaining
-        self.next = next
-        self.switchPhoto = switchPhoto
-        _draft = State(initialValue: ItemDraft(item))
-        _saved = State(initialValue: ItemDraft(item))
+        _appended = appended
+        let initial = ItemDraft(item)
+        _draft = State(initialValue: initial)
+        _saved = State(initialValue: initial)
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            HStack(spacing: 0) {
-                if let switchPhoto, let room = item.room, proxy.size.width >= 740, !room.pending.isEmpty {
-                    LabelSidebar(room: room) { photo in
-                        guard save() else { return }
-                        perform { switchPhoto(try storage.group([photo.id], in: room)) }
+        let _ = storage.revision
+        Form {
+            Section {
+                ItemPhotos(
+                    item: item, loading: $loading, inspect: $inspect,
+                    camera: { if save() { capture = .item } },
+                    choose: { if save() { choosing = true } }
+                )
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                if let removed {
+                    Button("Undo Photo Removal", systemImage: "arrow.uturn.backward") {
+                        perform {
+                            try storage.restore(removed, to: item)
+                            self.removed = nil
+                        }
                     }
-                    .frame(width: min(360, proxy.size.width * 0.37))
-                    Divider()
                 }
-                editor
+                if let appended, appended.item == item, appended.photos.isSubset(of: item.photos.map(\.id)) {
+                    Button("Undo Added Photos", systemImage: "arrow.uturn.backward") {
+                        guard save() else { return }
+                        perform {
+                            try storage.undo(appended)
+                            self.appended = nil
+                        }
+                    }
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Item name").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                        TextField("Item name", text: $draft.name, prompt: Text("Enter an item name"))
+                            .font(.title2.bold()).submitLabel(.done)
+                            .accessibilityLabel("Item name")
+                    }
+                    if !draft.name.trimmed.isEmpty { DetailCheck() }
+                }
+                CategoryField(value: $draft.category)
+            }
+            Section("Optional details") {
+                PurchaseFields(item: item, draft: $draft)
+                Attachments(
+                    item: item, draft: $draft, capture: $capture, reader: reader, inspecting: $inspectingReceipt,
+                    loading: $loading
+                )
+                ProductFields(item: item, draft: $draft)
             }
         }
-    }
-
-    private var editor: some View {
-        NavigationStack {
-            Form {
-                if let next {
-                    Section {
-                        HStack {
-                            Text("\(remaining) left to review").font(.headline)
-                            Spacer()
-                            Button("Skip") { if save() { next() } }.buttonStyle(.borderless)
-                        }
-                        if let room = item.room { Text(room.name).foregroundStyle(.secondary) }
-                    }
-                }
-                Section {
-                    if !item.photos.isEmpty {
-                        PhotoStrip(links: item.photos) { inspect = $0 }
-                    }
-                    if let removed {
-                        Button("Undo Photo Removal", systemImage: "arrow.uturn.backward") {
-                            perform {
-                                try storage.restore(removed, to: item)
-                                self.removed = nil
-                            }
-                        }
-                    }
-                    NamedField("Item name", text: $draft.name)
-                    CategoryField(value: $draft.category)
-                    Button("Add Photos", systemImage: "camera") { if save() { capture = .item } }
-                    if let room = item.room, !room.pending.isEmpty {
-                        Button("Choose Additional Room Photos", systemImage: "photo.on.rectangle") {
-                            if save() { choosing = true }
-                        }
-                    }
-                    if let appended, appended.photos.isSubset(of: item.photos.map(\.id)) {
-                        Button("Undo Added Photos", systemImage: "arrow.uturn.backward") {
-                            guard save() else { return }
-                            perform {
-                                try storage.undo(appended)
-                                self.appended = nil
-                            }
-                        }
-                    }
-                    if let grouping, grouping.photos.isSubset(of: item.photos.map(\.id)) {
-                        Button("Undo Grouping", systemImage: "arrow.uturn.backward") {
-                            guard save() else { return }
-                            perform {
-                                try storage.undo(grouping)
-                                dismiss()
-                            }
-                        }
-                    }
-                } footer: {
-                    if let message {
-                        Text(message).foregroundStyle(.red)
-                    } else if item.reviewed {
-                        Label("Reviewed", systemImage: "checkmark.circle.fill")
-                    } else {
-                        Text("Draft saved on this device")
-                    }
-                }
-                if item.reviewed {
-                    Button("Mark as Draft", systemImage: "circle.dashed") {
-                        perform { try storage.write { item.reviewed = false } }
-                    }
-                }
-                Attachments(
-                    item: item, draft: $draft, capture: $capture, reader: reader, inspecting: $inspectingReceipt
-                )
-                ItemFields(
-                    item: item, draft: $draft, scanning: $scanning, serialResult: $serialResult,
-                    reading: serialImage != nil)
-                SerialPhotos(item: item, draft: $draft)
-                moveMenu
-                Button("Delete Item", role: .destructive) { deleting = true }
+        .contentMargins(.top, 12, for: .scrollContent)
+        .safeAreaInset(edge: .bottom) {
+            if let message {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.red)
+                    .padding().frame(maxWidth: .infinity).background(.regularMaterial)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(item.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Item Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(message != nil || loading)
+        .toolbar {
+            if message != nil {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { if save() { dismiss() } else { discard = true } }
+                    Button("Discard") { discard = true }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { if save() { dismiss() } }
+                    Button("Retry") { _ = save() }
                 }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Item Actions", systemImage: "ellipsis") {
+                        moveMenu
+                        Button("Remove Item", systemImage: "trash", role: .destructive) { removing = true }
+                    }
+                }
+            }
+        }
+        .disabled(loading)
+        .preference(key: EditorBlocked.self, value: message != nil || loading)
+        .onChange(of: draft) { _ = save() }
+        .confirmationDialog("Discard unsaved changes?", isPresented: $discard) {
+            Button("Discard Changes", role: .destructive) { dismiss() }
+        }
+        .sheet(item: $inspectingReceipt) { link in ReceiptPreview(link: link) }
+        .sheet(item: $inspect) { asset in
+            Inspector(asset: asset) {
+                guard let link = item.photos.first(where: { $0.asset?.id == asset.id }) else { return }
+                let snapshot = try asset.originalData == nil ? nil : RemovedPhoto(link, item: item)
+                try storage.remove([link])
+                removed = snapshot
+                inspect = nil
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    if let next {
-                        Button(remaining > 1 ? "Save Draft & Next" : "Save Draft & Finish") {
-                            if save() { next() }
+                VStack(spacing: 12) {
+                    Button(item.cover?.id == asset.id ? "Current Cover" : "Set as Item Cover") {
+                        perform {
+                            try storage.write {
+                                item.coverID = asset.id
+                            }
+                            inspect = nil
                         }
-                    }
-                    Button {
-                        guard save(review: true) else { return }
-                        if let next { next() } else { dismiss() }
-                    } label: {
-                        Label(
-                            next == nil ? "Mark Reviewed" : remaining > 1 ? "Review & Next" : "Review & Finish",
-                            systemImage: "checkmark.circle"
-                        )
-                        .foregroundStyle(Color(uiColor: .systemBackground))
-                        .frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large)
-                }.padding().background(.bar)
+                    }.buttonStyle(.borderedProminent).disabled(item.cover?.id == asset.id)
+                }.padding()
             }
-            .interactiveDismissDisabled(message != nil || draft != saved)
-            .onChange(of: draft) { _ = save() }
-            .confirmationDialog("Discard unsaved changes?", isPresented: $discard) {
-                Button("Discard Changes", role: .destructive) { dismiss() }
+        }
+        .fullScreenCover(item: $capture) { role in
+            if let room = item.room {
+                CaptureView(
+                    room: room, role: role, item: item,
+                    receiptSaved: { link in
+                        reader.read(link, storage: storage, draft: $draft)
+                    })
             }
-            .sheet(item: $inspectingReceipt) { link in ReceiptPreview(link: link) }
-            .sheet(item: $inspect) { asset in
-                Inspector(asset: asset)
-                    .safeAreaInset(edge: .bottom) {
-                        VStack(spacing: 12) {
-                            Button(item.cover?.id == asset.id ? "Current Cover" : "Set as Item Cover") {
-                                perform {
-                                    try storage.write {
-                                        item.coverID = asset.id
-                                        item.reviewed = false
-                                    }
-                                    inspect = nil
-                                }
-                            }.buttonStyle(.borderedProminent).disabled(item.cover?.id == asset.id)
-                            Button("Delete Photo", role: .destructive) { removing = true }
-                                .modifier(
-                                    DeleteConfirmation(name: "Photo", showing: $removing) {
-                                        guard let link = item.photos.first(where: { $0.asset?.id == asset.id })
-                                        else { return }
-                                        let snapshot =
-                                            try asset.originalData == nil ? nil : RemovedPhoto(link, item: item)
-                                        try storage.remove([link])
-                                        removed = snapshot
-                                        inspect = nil
-                                    })
-                        }.padding()
-                    }
+        }
+        .sheet(isPresented: $choosing) {
+            if let room = item.room {
+                ChooseRoomPhotos(room: room, item: item) { appended = $0 }
             }
-            .fullScreenCover(item: $capture) { role in
-                if let room = item.room {
-                    CaptureView(
-                        room: room, role: role, item: item,
-                        receiptSaved: { link in
-                            reader.read(link, storage: storage, draft: $draft)
-                        })
-                }
-            }
-            .sheet(isPresented: $choosing) {
-                if let room = item.room {
-                    ChooseRoomPhotos(room: room, item: item) { appended = $0 }
-                }
-            }
-            .fullScreenCover(isPresented: $scanning) {
-                if let room = item.room {
-                    CaptureView(room: room, role: .item, scanSerial: { serialImage = $0 })
-                }
-            }
-            .task(id: serialImage?.id) {
-                guard let original = serialImage else { return }
-                defer { serialImage = nil }
-                do {
-                    let text = try await Recognition.read(original.data, pdf: false)
-                    serialResult = ReceiptFields.serial(text)
-                    if serialResult == nil { errorText = "No clear serial number found. Try a closer photo." }
-                } catch { errorText = error.localizedDescription }
-            }
-            .modifier(
-                DeleteConfirmation(name: item.title, showing: $deleting) {
+        }
+        .alert("Remove “\(item.title)”?", isPresented: $removing) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove Item", role: .destructive) {
+                perform {
                     try storage.remove(item)
                     dismiss()
                 }
+            }
+        } message: {
+            Text(
+                "The item, its details and any receipts will be permanently removed.\n\nIts photos will return to Photos to Sort in \(item.room?.name ?? "this room")."
             )
-            .problem($errorText)
         }
+        .problem($errorText)
     }
 
     private var moveMenu: some View {
@@ -287,15 +216,14 @@ struct ItemEditor: View {
         do { try action() } catch { errorText = error.localizedDescription }
     }
 
-    private func save(review: Bool = false) -> Bool {
-        guard draft != saved || review else {
+    private func save() -> Bool {
+        guard draft != saved else {
             message = nil
             return true
         }
         do {
             try storage.write {
-                if draft != saved { try draft.apply(to: item) }
-                if review { item.reviewed = true }
+                try draft.apply(to: item)
             }
             saved = draft
             message = nil
@@ -307,14 +235,114 @@ struct ItemEditor: View {
     }
 }
 
-private struct ItemFields: View {
+struct EditorBlocked: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+private struct ItemPhotos: View {
+    @Environment(Storage.self) private var storage
+    let item: Belonging
+    @Binding var loading: Bool
+    @Binding var inspect: MediaAsset?
+    let camera: () -> Void
+    let choose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if !item.photos.isEmpty {
+                PhotoStrip(links: item.photos) { inspect = $0.asset }
+            }
+            PhotoSourceMenu(loading: $loading, camera: camera) { original in
+                guard let room = item.room else { throw InventoryError("Room unavailable.") }
+                try storage.save(original, room: room, role: .item, item: item)
+            } extra: {
+                if item.room?.pending.isEmpty == false {
+                    Button("Photos to Sort", systemImage: "square.grid.2x2", action: choose)
+                }
+            } label: {
+                VStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill").font(.title2)
+                    Text("Add Photos").font(.caption.bold())
+                }
+                .frame(minWidth: 94, maxWidth: item.photos.isEmpty ? .infinity : 94, minHeight: 94)
+                .background(.tint.opacity(0.1), in: .rect(cornerRadius: 11))
+                .contentShape(.rect)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct DetailCheck: View {
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(.tint).accessibilityHidden(true)
+    }
+}
+
+struct DetailIcon: View {
+    let symbol: String
+    let color: Color
+    @ScaledMetric(relativeTo: .body) private var side = 34
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.body.weight(.medium)).foregroundStyle(color)
+            .frame(width: side, height: side)
+            .background(color.opacity(0.12), in: .rect(cornerRadius: side * 0.28))
+            .accessibilityHidden(true)
+    }
+}
+
+struct DetailLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let color: Color
+    let summary: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            DetailIcon(symbol: symbol, color: color)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).foregroundStyle(.primary)
+                if !summary.isEmpty {
+                    Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            if !summary.isEmpty { DetailCheck() }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(summary)
+    }
+}
+
+private struct PurchaseFields: View {
     let item: Belonging
     @Binding var draft: ItemDraft
-    @Binding var scanning: Bool
-    @Binding var serialResult: String?
-    let reading: Bool
+
+    private var summary: String {
+        var values = [String]()
+        if item.cents != nil {
+            values.append(item.total.usd)
+        }
+        if item.quantity > 1 {
+            values.append(String(localized: "Qty \(item.quantity)"))
+        }
+        if !item.store.trimmed.isEmpty { values.append(item.store.trimmed) }
+        if let date = CalendarField.decode(item.purchased) {
+            values.append(date.formatted(date: .abbreviated, time: .omitted))
+        }
+        return values.joined(separator: " · ")
+    }
+
     var body: some View {
-        Section("Purchase") {
+        DisclosureGroup {
             HStack {
                 Text("Quantity")
                 TextField("Quantity", text: $draft.quantity).multilineTextAlignment(.trailing).keyboardType(
@@ -322,30 +350,39 @@ private struct ItemFields: View {
             }
             HStack {
                 Text("Unit price")
-                TextField("Not recorded", text: $draft.price).multilineTextAlignment(.trailing)
+                TextField("Unit price", text: $draft.price, prompt: Text("Add price"))
+                    .multilineTextAlignment(.trailing)
                     .keyboardType(.decimalPad).accessibilityLabel("Unit price")
             }
-            LabeledContent("Total", value: item.cents == nil ? "Not recorded" : item.total.usd)
-            CalendarField(label: "Purchase date", value: $draft.purchased)
-            NamedField("Store", text: $draft.store)
-        }
-        Section("Details") {
-            NamedField("Brand", text: $draft.brand)
-            NamedField("Model", text: $draft.model)
-            NamedField("Serial number", text: $draft.serial).autocorrectionDisabled()
-            if reading {
-                ProgressView("Reading serial number…")
-            } else {
-                Button("Scan Serial Number", systemImage: "text.viewfinder") { scanning = true }
-                if let serialResult {
-                    Button("Use serial \(serialResult)") {
-                        draft.serial = serialResult
-                        self.serialResult = nil
-                    }
-                }
+            if item.cents != nil && item.quantity > 1 {
+                LabeledContent("Total", value: item.total.usd)
             }
+            CalendarField(label: "Purchase date", value: $draft.purchased)
+            NamedField("Store", text: $draft.store, prompt: "Where did you buy it?")
+        } label: {
+            DetailLabel(title: "Purchase", symbol: "creditcard", color: .accentColor, summary: summary)
+        }
+    }
+}
+
+private struct ProductFields: View {
+    let item: Belonging
+    @Binding var draft: ItemDraft
+
+    var body: some View {
+        DisclosureGroup {
+            NamedField("Brand", text: $draft.brand, prompt: "Enter brand")
+            NamedField("Model", text: $draft.model, prompt: "Model name or number")
+        } label: {
+            DetailLabel(
+                title: "Brand & model", symbol: "shippingbox", color: .indigo,
+                summary: [item.brand, item.modelName].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " · ")
+            )
+        }
+        SerialNumberField(item: item, value: $draft.serial)
+        DisclosureGroup {
             Picker("Condition", selection: $draft.condition) {
-                Text("Not recorded").tag("")
+                Text(draft.condition.isEmpty ? "Choose" : "Clear condition").tag("")
                 let choices = ["New", "Good", "Fair", "Worn"]
                 ForEach(choices, id: \.self) { Text($0).tag($0) }
                 if !draft.condition.isEmpty && !choices.contains(draft.condition) {
@@ -354,8 +391,14 @@ private struct ItemFields: View {
             }
             VStack(alignment: .leading) {
                 Text("Notes").font(.caption).foregroundStyle(.secondary)
-                TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(3...12)
+                TextField("Notes", text: $draft.notes, prompt: Text("Add a note"), axis: .vertical)
+                    .lineLimit(2...12)
             }
+        } label: {
+            DetailLabel(
+                title: "Condition & notes", symbol: "note.text", color: .orange,
+                summary: [item.condition, item.notes].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " · ")
+            )
         }
     }
 }
@@ -368,16 +411,19 @@ private struct CategoryField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NamedField("Category", text: $value).focused($focused)
-                .onChange(of: focused) {
-                    if focused {
-                        choices = ItemFilter.categories(
-                            [
-                                "Furniture", "Electronics", "Appliances", "Art", "Decor",
-                                "Clothing", "Jewelry", "Tools", "Other",
-                            ] + items.map(\.category))
-                    }
+            HStack {
+                NamedField("Category", text: $value, prompt: "Choose or add a category").focused($focused)
+                if !value.trimmed.isEmpty { DetailCheck() }
+            }
+            .onChange(of: focused) {
+                if focused {
+                    choices = ItemFilter.categories(
+                        [
+                            "Furniture", "Electronics", "Appliances", "Art", "Decor",
+                            "Clothing", "Jewelry", "Tools", "Other",
+                        ] + items.map(\.category))
                 }
+            }
             if focused {
                 let query = value.trimmed
                 let matches = choices.filter { query.isEmpty || $0.localizedStandardContains(query) }
@@ -409,39 +455,23 @@ private struct ChooseRoomPhotos: View {
     @Environment(\.dismiss) private var dismiss
     let room: Room
     let item: Belonging
-    let attached: (Grouping) -> Void
+    let attached: (PhotoAddition) -> Void
     @State private var selected = Set<UUID>()
     @State private var error: String?
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110))]) {
-                    ForEach(room.pending) { photo in
-                        Button {
-                            selected = selected.symmetricDifference([photo.id])
-                        } label: {
-                            Thumbnail(asset: photo.asset)
-                                .overlay(alignment: .topTrailing) {
-                                    Image(
-                                        systemName: selected.contains(photo.id)
-                                            ? "checkmark.circle.fill" : "circle"
-                                    )
-                                    .font(.title2).foregroundStyle(.white).background(
-                                        .black.opacity(0.4), in: Circle()
-                                    ).padding(6)
-                                }
-                        }.accessibilityLabel("Photo \(photo.sequence + 1)")
-                            .accessibilityAddTraits(selected.contains(photo.id) ? .isSelected : [])
-                    }
+                    PhotoChoices(photos: room.pending, selected: $selected)
                 }.padding()
             }
-            .navigationTitle("Room Photos")
+            .navigationTitle("Photos to Sort")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add \(selected.count)") {
                         do {
-                            attached(try storage.group(selected, in: room, into: item))
+                            attached(try storage.attach(selected, in: room, to: item))
                             dismiss()
                         } catch { self.error = error.localizedDescription }
                     }.disabled(selected.isEmpty)

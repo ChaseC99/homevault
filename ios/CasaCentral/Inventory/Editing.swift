@@ -28,13 +28,6 @@ struct ItemDraft: Equatable {
         notes = item.notes
     }
 
-    var hasDetails: Bool {
-        quantity != "1"
-            || [name, category, brand, model, serial, price, purchased, store, condition, notes].contains {
-                !$0.trimmed.isEmpty
-            }
-    }
-
     static func cents(_ input: String) throws -> Int? {
         let text = input.trimmed
         guard !text.isEmpty else { return nil }
@@ -50,6 +43,9 @@ struct ItemDraft: Equatable {
     }
 
     func apply(to item: Belonging) throws {
+        if name.trimmed.isEmpty && !item.name.trimmed.isEmpty {
+            throw InventoryError("Enter an item name.")
+        }
         guard let count = Int(quantity), (1...99999).contains(count) else {
             throw InventoryError("Quantity must be a whole number from 1 to 99,999.")
         }
@@ -66,76 +62,66 @@ struct ItemDraft: Equatable {
         item.store = store
         item.condition = condition
         item.notes = notes
-        item.reviewed = false
     }
 }
 
-/// Only restore an earlier review if nothing else changed since the photo operation.
-struct ReviewSnapshot {
-    private let details: ItemDraft
-    private let cover: UUID?
-    private let links: Set<UUID>
-    private let room: UUID?
-    let reviewed: Bool
-
-    init(_ item: Belonging) {
-        details = ItemDraft(item)
-        cover = item.coverID
-        links = Set((item.links ?? []).map(\.id))
-        room = item.room?.id
-        reviewed = item.reviewed
-    }
-
-    func matches(_ item: Belonging) -> Bool {
-        details == ItemDraft(item) && item.coverID == cover && item.room?.id == room
-            && links == Set((item.links ?? []).map(\.id))
-    }
-}
-
-struct Grouping: Identifiable {
-    let id = UUID()
+struct PhotoAddition {
     let item: Belonging
     let photos: Set<UUID>
-    let created: Bool
-    let before: ReviewSnapshot
 }
 
 extension Storage {
-    func group(_ ids: Set<UUID>, in room: Room, into existing: Belonging? = nil) throws -> Grouping {
-        let selected = room.pending.filter { ids.contains($0.id) }
-        guard !selected.isEmpty, selected.count == ids.count, existing == nil || existing?.room?.id == room.id
-        else {
-            throw InventoryError("Select unassigned photos from the same room.")
+    private func photosToSort(_ ids: Set<UUID>, in room: Room) throws -> [Assignment] {
+        guard room.modelContext == context, !room.isDeleted, !ids.isEmpty else {
+            throw InventoryError("Select photos in this room.")
         }
+        let photos = room.pending.filter { ids.contains($0.id) }
+        guard photos.count == ids.count else {
+            throw InventoryError("Some photos are no longer available in Photos to Sort.")
+        }
+        return photos
+    }
+
+    func createItem(named name: String, photos ids: Set<UUID>, in room: Room) throws -> Belonging {
+        let name = name.trimmed
+        guard !name.isEmpty else { throw InventoryError("Enter an item name.") }
+        let photos = try photosToSort(ids, in: room)
         return try write {
-            let item = existing ?? Belonging(in: room)
-            if existing == nil { context.insert(item) }
-            let before = ReviewSnapshot(item)
-            let start = (item.photos.map(\.position).max() ?? -1) + 1
-            for (i, photo) in selected.enumerated() {
-                photo.item = item
-                photo.position = start + i
-            }
-            item.reviewed = false
-            return Grouping(item: item, photos: ids, created: existing == nil, before: before)
+            let item = Belonging(in: room)
+            item.name = name
+            context.insert(item)
+            assign(photos, to: item)
+            return item
         }
     }
 
-    func undo(_ group: Grouping) throws {
-        let item = group.item
-        let photos = item.photos.filter { group.photos.contains($0.id) }
-        guard photos.count == group.photos.count else { throw InventoryError("These photos have changed.") }
+    func attach(_ ids: Set<UUID>, in room: Room, to item: Belonging) throws -> PhotoAddition {
+        guard item.modelContext == context, !item.isDeleted, item.room == room else {
+            throw InventoryError("Choose an item in this room.")
+        }
+        let photos = try photosToSort(ids, in: room)
+        return try write {
+            assign(photos, to: item)
+            return PhotoAddition(item: item, photos: ids)
+        }
+    }
+
+    private func assign(_ photos: [Assignment], to item: Belonging) {
+        let start = (item.photos.map(\.position).max() ?? -1) + 1
+        for (index, photo) in photos.enumerated() {
+            photo.item = item
+            photo.position = start + index
+        }
+    }
+
+    func undo(_ addition: PhotoAddition) throws {
+        let item = addition.item
+        let photos = item.photos.filter { addition.photos.contains($0.id) }
+        guard photos.count == addition.photos.count else { throw InventoryError("These photos have changed.") }
         try write {
             for photo in photos {
                 photo.item = nil
                 if item.coverID == photo.asset?.id { item.coverID = nil }
-            }
-            if group.created && item.photos.isEmpty && item.receipts.isEmpty && !ItemDraft(item).hasDetails
-                && !item.reviewed
-            {
-                context.delete(item)
-            } else {
-                item.reviewed = group.before.reviewed && group.before.matches(item)
             }
         }
     }
@@ -151,7 +137,6 @@ extension Storage {
             }
             item.number = (room.items.last?.number ?? 0) + 1
             item.room = room
-            item.reviewed = false
         }
     }
 }

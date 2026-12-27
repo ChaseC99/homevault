@@ -40,10 +40,10 @@ Casa Central is a home management app for homeowners and professional organizers
 Run this separately on iPhone and iPad with a sample property. After the developer verifies the steps, ask the organizer to try the task unaided and compare the result.
 
 1. In airplane mode, create a home with a living room and two bedrooms. Confirm that the second bedroom gets its own number.
-2. In the living room, take two overview shots and six item photos. Include a close-up of a serial label. Confirm **2 overviews, 6 unlabeled, 0 items**.
+2. In the living room, take two overview shots and six item photos. Include a close-up of a serial label. Confirm **2 overviews, 6 photos to sort, 0 items**.
 3. Force-quit after the app reports the last save. Reopen, zoom in on the serial, and verify all eight photos are in the same room and in order.
-4. Select photos 3 and 1 together. The item should show 1 then 3. Undo and confirm the grid returns to 1–6. Group them again, give the item a name, then leave and reopen the draft.
-5. Label the other four photos individually. Expect **5 items, 0 unlabeled** and a return to the room. Verify the other rooms are still empty. On iPad, resize the window while editing.
+4. Tap photo 3 and go back. Verify all six photos remain and there are no items. Tap photo 3 again, select photo 1, enter a name and choose **Create Item**. The editor should show 1 then 3. Confirm **Remove Item** returns the grid to 1–6. Create the item again and reopen it from the room.
+5. Label the other four photos individually. Expect **5 items, no photos to sort** and a return to the room. Verify the other rooms are still empty. On iPad, resize the window while editing.
 6. Repeat the capture with camera access denied and then restored. For developer testing, inject a failed write and verify a clear retry path with no false success or duplicate.
 
 **After A**, record time to first photo, pauses between shots, any uncertainty about which room was active or what saved, time to label the six photos, and where the organizer reached for a missing control. Fix any lost, duplicated or misplaced evidence before expanding the pilot.
@@ -55,9 +55,9 @@ The organizer picks a device for a home, captures the rooms without typing, labe
 | Task | iPhone or narrow window | Wide iPad window |
 | --- | --- | --- |
 | Find a property | Tap the property name above the room list to search or add properties in a sheet. Open Overview to edit the property. | The sidebar title opens a searchable popover. Select a home to see Overview, Inventory Report and its rooms. |
-| Work in a room | Push from the room list into the overview strip, unlabeled count and item list. One prominent Add Items action. | Keep the room list visible while working in the selected room. Show room totals and search above the items. |
+| Work in a room | The header groups the room photo tile, name, item count, value and Add Items. Photos to Sort appears above the item list when needed. | Keep the room list visible while browsing room photos or editing items. Keep search, filters and sorting beside Items. |
 | Capture | Full-screen viewfinder, room name, zoom, last shot, count, shutter and Done. | Use the available preview area, with controls reachable in landscape and portrait. Keep the room in view. |
-| Label and edit | Tap a photo to open a grouped form. Save and return to the grid while photos remain. | Where space permits, keep the photo grid beside the editor. Selecting another photo saves the draft first. |
+| Label and edit | Open Photos to Sort in Assign Photos. Creating or choosing an item opens Item Details. Back returns to the room. | Keep the property sidebar alongside the room and its item editor. |
 | Review and share | Open Inventory Report from the selected home's room list, choose options, then preview and share. | Open Inventory Report from the sidebar. Show options alongside the generated preview. Mark the preview stale after options or inventory change. |
 
 Use system typography, colors, SF Symbols, native search, menus and confirmation dialogs. Keep the property picker in the top bar and Settings pinned below the room list. Show property totals in the picker and Overview. Keep Add Rooms at the end of the list and capture items and overviews from inside each room. Use [adaptive navigation](https://developer.apple.com/documentation/swiftui/navigationsplitview) so resizing a window keeps the same room, selection and draft. Validate light and dark appearance, large text, VoiceOver labels and keyboard navigation.
@@ -70,12 +70,12 @@ Use the working [PWA](README.md#workflow) at `e3c678e` and its tests for behavio
 | --- | --- | --- |
 | Setup | A home can have an exterior photo, address, walkthrough dates and optional client details. Keep optional GPS separate from the address and open Maps on request. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
 | Rooms | Add numbered presets or custom rooms in order. Change the cover, rename, search, filter and sort. Confirm deletion by name and preserve files still used elsewhere. | [Inventory journeys](tests/e2e/inventory.spec.ts) |
-| Camera | Start from the current room or open the walkthrough chooser from the report. Separate overview and item capture. Save each shot immediately. An unlabeled photo contributes no item or dollar value. | [Capture](src/components/Capture.tsx) |
-| Label | Tap a single photo for an editable draft. Multi-select to group, append or move photos. Undo restores capture order and retains entered details. Return to the room only once the final save succeeds. | [Labeling tests](tests/e2e/sorting.spec.ts) |
-| Item details | Allow blanks, autosave valid edits, retain invalid edits for correction, explicitly mark reviewed, and clear review after edits. Support review sessions, category suggestions, cover changes and moves with receipts between rooms in the same property. | [Editor](src/components/Details.tsx) |
-| Money | Store USD cents per unit and multiply once by quantity. An unknown price differs from zero. Include recorded draft values. An inventory is ready when it has items, every item is reviewed and no photos await labeling. | [Model tests](tests/model.test.ts) |
+| Camera | Start room capture from the current room. Offer the camera wherever photos can be imported. Separate overview and item capture. Save each shot immediately. Photos to Sort contribute no item or dollar value. | [Capture](src/components/Capture.tsx) |
+| Label | Select photos in Assign Photos. Only **Create Item** with a name or **Add to Existing Item** assigns them. Confirm **Remove Item** before removing the record and its receipts and returning the photos to the room in capture order. Undoing an append keeps the existing item. | [Labeling tests](tests/e2e/sorting.spec.ts) |
+| Item details | Require a name at creation. Autosave valid edits and retain invalid edits for correction. Show saved values in expandable groups and let the organizer filter by missing details. Support adding photos, category suggestions, cover changes and moves with receipts between rooms in the same property. | [Editor](ios/CasaCentral/Inventory/ItemEditor.swift) |
+| Money | Store USD cents per unit and multiply once by quantity. An unknown price differs from zero. Include recorded draft values. An inventory is ready when it has items and no photos await sorting. | [Model tests](ios/CasaCentralTests/EditingTests.swift) |
 | Receipts and serials | Keep originals and text even if recognition fails. Offer suggestions for human review. Never infer a unit price from a total. Support multipage PDF preview and retry. | [Parsing](src/lib/receipt-parser.ts) · [Workflow tests](tests/e2e/workflow.spec.ts) |
-| Reports | Cover, room overview photos, item and unassigned photos, and receipts are independent options. Include recorded details on partial items. Print unassigned photos after that room's items when enabled. | [Report builder](src/components/Reports.tsx) · [PDF tests](tests/report.test.ts) |
+| Reports | Enable PDF generation once the home has an item, including a draft. Keep capture and editing in the room. Cover, room overview photos, item and unassigned photos, and receipts are independent options. Include recorded details on partial items. Print unassigned photos after that room's items when enabled. | [Report builder](src/components/Reports.tsx) · [PDF tests](tests/report.test.ts) |
 
 Retire the web-specific installation, cache checks, update prompts and storage persistence requests in the native app. Keep a visible build number, local storage status and actionable low-space warnings.
 
@@ -163,4 +163,4 @@ Use varied, full-resolution photos for load tests. Repeating one small fixture u
 
 ## Where to start
 
-Build the smallest working path from an empty property to a saved photo that survives relaunch. Use SwiftUI previews to inspect the room when empty, captured but unlabeled, and partially labeled on both devices. Walk through the shutter, Done, group and undo actions in the running app and adjust control placement from that review.
+Build the smallest working path from an empty property to a saved photo that survives relaunch. Use SwiftUI previews to inspect the room when empty, with photos to sort, and partially sorted on both devices. Walk through the shutter, Done, Create Item and Add to Existing Item actions in the running app and adjust control placement from that review.

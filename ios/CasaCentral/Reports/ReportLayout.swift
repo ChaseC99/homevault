@@ -21,13 +21,13 @@ extension ReportWriter {
                 try detail(item, room, index + 1, items.count)
             }
             if options.photos {
-                let unassigned = try Evidence.expand(room.pending, label: "Unassigned photo", owner: room.name)
+                let unassigned = try Evidence.expand(room.pending, label: "Photo to sort", owner: room.name)
                 more(unassigned) {
                     page("\(home.name) · \(room.name)")
-                    text("\(room.name) · unassigned photos", 48, 40, 516, 20, heading)
+                    text("\(room.name) · Photos to Sort", 48, 40, 516, 20, heading)
                     rule(72, dark: true)
                     text(
-                        "Not labeled as items. Excluded from item counts and values.", 48, 86, 516, 9, dim: true
+                        "These photos are excluded from item counts and values.", 48, 86, 516, 9, dim: true
                     )
                     y = 111
                 }
@@ -85,13 +85,10 @@ extension ReportWriter {
             y += 25
         }
         let items = home.items
-        let needs = items.filter { !$0.reviewed }.count
-        if needs > 0 || home.pending > 0 {
+        let pending = home.pending
+        if pending > 0 {
             if y > 668 { page(footer) }
-            let needText = needs == 1 ? "1 item record needs details." : "\(needs) item records need details."
-            let photoText =
-                home.pending == 1 ? "1 unassigned photo is" : "\(home.pending) unassigned photos are"
-            let note = "PARTIAL INVENTORY · \(needText) \(photoText) excluded from item counts and values."
+            let note = "PARTIAL INVENTORY · Photos to Sort (\(pending)) excluded from item counts and values."
             for row in wrap(note, width: 516, font: regular.withSize(9)) {
                 text(row, 48, y, 516, 9, dim: true)
                 y += 14

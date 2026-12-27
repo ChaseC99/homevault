@@ -32,16 +32,15 @@ extension CasaCentralTests {
         #expect(room.cover?.id == first.asset?.id)
         try storage.returnToQueue(first)
         #expect(room.pending.map(\.id) == [first.id, second.id])
-        let item = try storage.group([first.id, second.id], in: room).item
+        let item = try storage.createItem(named: "Chair", photos: [first.id, second.id], in: room)
         try storage.write {
             item.coverID = second.asset?.id
-            item.reviewed = true
         }
         #expect(item.photos.map(\.id) == [second.id, first.id])
         #expect(home.ready)
         let removed = try RemovedPhoto(second, item: item)
         try storage.remove([second])
-        #expect(!home.ready)
+        #expect(home.ready)
         #expect(item.photos.count == 1)
         try storage.restore(removed, to: item)
         #expect(home.ready)
@@ -65,19 +64,39 @@ extension CasaCentralTests {
         #expect(page.contains("Photo 2 of 3"))
     }
 
-    @Test func undoAppendOnlyRestoresUnchangedReview() throws {
+    @Test func missingDetailsFollowSavedValuesAndAttachments() throws {
         let first = try storage.save(Original(fixture()), room: room, role: .item)
         let second = try storage.save(Original(fixture()), room: room, role: .item)
-        let item = try storage.group([first.id], in: room).item
-        try storage.write { item.reviewed = true }
-        let change = try storage.group([second.id], in: room, into: item)
-        #expect(!item.reviewed)
+        let item = try storage.createItem(named: "Desk", photos: [first.id], in: room)
+        let change = try storage.attach([second.id], in: room, to: item)
+        let missingPrice = ItemFilter(detail: .price)
+        let missingReceipt = ItemFilter(detail: .receipt)
+        let missingSerial = ItemFilter(detail: .serial)
+        #expect(missingPrice.results(room.items) == [item])
+        #expect(missingReceipt.results(room.items) == [item])
+        #expect(missingSerial.results(room.items) == [item])
+        // An old review flag must not affect report readiness or room status.
+        try storage.write { item.flaggedForReview = true }
+        #expect(home.ready && room.progress == "1 item")
+        var draft = ItemDraft(item)
+        draft.name = "Changed"
+        draft.serial = "  "
+        draft.price = "0"
+        draft.purchased = "2026-11-21"
+        try storage.write { try draft.apply(to: item) }
+        #expect(missingPrice.results(room.items).isEmpty)
+        #expect(ItemFilter(detail: .date).results(room.items).isEmpty)
+        #expect(missingSerial.results(room.items) == [item])
+        let receipt = try storage.save(Original(fixture("receipt.png")), room: room, role: .receipt, item: item)
+        #expect(missingReceipt.results(room.items).isEmpty)
+        try storage.remove([receipt])
+        #expect(missingReceipt.results(room.items) == [item])
         try storage.undo(change)
-        #expect(item.reviewed)
-        let next = try storage.group([second.id], in: room, into: item)
-        try storage.write { item.name = "Changed" }
-        try storage.undo(next)
-        #expect(!item.reviewed && item.name == "Changed")
+        #expect(!home.ready && item.name == "Changed")
+        #expect(item.photos == [first] && room.pending == [second])
+        #expect(ItemFilter(detail: .photo).results(room.items).isEmpty)
+        try storage.remove([first])
+        #expect(ItemFilter(detail: .photo).results(room.items) == [item])
     }
 
     @Test func filteringAndPriceOrder() throws {
@@ -87,7 +106,7 @@ extension CasaCentralTests {
         a.name = "Lamp"
         b.name = "Table"
         c.name = "Box"
-        a.reviewed = true
+        b.serial = "XYZ"
         a.category = "Decor"
         b.category = "decor"
         a.quantity = 8
@@ -95,7 +114,7 @@ extension CasaCentralTests {
         b.cents = 200
         let items = [a, b, c]
         var filter = ItemFilter()
-        #expect(filter.results(items) == [b, c, a])
+        #expect(filter.results(items) == [a, b, c])
         filter.order = .cheap
         #expect(filter.results(items) == [a, b, c])
         filter.order = .costly
@@ -103,14 +122,16 @@ extension CasaCentralTests {
         filter.order = .many
         #expect(filter.results(items) == [a, c, b])
         filter.category = "Decor"
-        filter.review = .reviewed
+        filter.detail = .serial
         #expect(filter.results(items) == [a])
-        filter.review = .pending
-        #expect(filter.results(items) == [b])
+        filter.detail = .price
+        #expect(filter.results(items).isEmpty)
         filter.category = ""
         #expect(filter.results(items) == [c])
         filter.search = "lamp"
         #expect(filter.results(items).isEmpty)
+        c.name = "  "
+        #expect(ItemFilter(detail: .name).results(items) == [c])
     }
 
     @Test func automaticReceiptReadingDoesNotOverwritePriceOrStore() async throws {

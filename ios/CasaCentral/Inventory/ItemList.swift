@@ -1,13 +1,29 @@
 import SwiftUI
 
 struct ItemFilter: Equatable {
-    enum Review: String, CaseIterable {
+    enum DetailFilter: String, CaseIterable {
         case all = "All items"
-        case pending = "Needs review"
-        case reviewed = "Reviewed"
+        case name = "Missing name"
+        case photo = "Missing photo"
+        case price = "Missing price"
+        case date = "Missing purchase date"
+        case receipt = "Missing receipt"
+        case serial = "Missing serial number"
+
+        func includes(_ item: Belonging) -> Bool {
+            switch self {
+            case .all: true
+            case .name: item.name.trimmed.isEmpty
+            case .photo: item.photos.isEmpty
+            case .price: item.cents == nil
+            case .date: item.purchased.trimmed.isEmpty
+            case .receipt: !item.hasReceipt
+            case .serial: item.serial.trimmed.isEmpty
+            }
+        }
     }
     enum Order: String, CaseIterable {
-        case review = "Unreviewed first"
+        case added = "Order added"
         case az = "Name A–Z"
         case za = "Name Z–A"
         case cheap = "Unit price ↑"
@@ -17,9 +33,9 @@ struct ItemFilter: Equatable {
     }
 
     var search = ""
-    var review = Review.all
+    var detail = DetailFilter.all
     var category: String?
-    var order = Order.review
+    var order = Order.added
 
     static func categories(_ values: [String]) -> [String] {
         var seen = Set<String>()
@@ -29,17 +45,18 @@ struct ItemFilter: Equatable {
 
     func results(_ items: [Belonging]) -> [Belonging] {
         let query = search.trimmed
-        return items.filter { item in
-            if review != .all && item.reviewed != (review == .reviewed) { return false }
+        let matches = items.filter { item in
+            guard detail.includes(item) else { return false }
             if let category, item.category.trimmed.caseInsensitiveCompare(category) != .orderedSame {
                 return false
             }
             return query.isEmpty
                 || [item.title, item.serial, item.category, item.brand, item.modelName, item.notes]
                     .joined(separator: " ").localizedStandardContains(query)
-        }.sorted { a, b in
+        }
+        guard order != .added else { return matches }
+        return matches.sorted { a, b in
             switch order {
-            case .review: return !a.reviewed && b.reviewed
             case .cheap, .costly:
                 if a.cents != b.cents {
                     guard let x = a.cents, let y = b.cents else { return a.cents != nil }
@@ -49,7 +66,7 @@ struct ItemFilter: Equatable {
                 if a.quantity != b.quantity {
                     return order == .few ? a.quantity < b.quantity : a.quantity > b.quantity
                 }
-            case .az, .za: break
+            case .az, .za, .added: break
             }
             return a.title.localizedStandardCompare(b.title)
                 == (order == .za ? .orderedDescending : .orderedAscending)
@@ -58,52 +75,34 @@ struct ItemFilter: Equatable {
 }
 
 struct ItemList: View {
-    let room: Room
-    @Binding var editor: Belonging?
-    @Binding var reviewing: Bool
+    let items: [Belonging]
     @Binding var readingPosition: UUID?
     let viewportCenter: CGFloat
     @State private var filter = ItemFilter()
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
-        let items = room.items
         let results = filter.results(items)
         Section {
-            if room.remaining > 0 {
-                Button("Review Items (\(room.remaining))", systemImage: "checklist") { reviewing = true }
+            if searching {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search items", text: $filter.search)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                    Button("Cancel") {
+                        searching = false
+                        filter.search = ""
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
-            HStack(spacing: 16) {
-                TextField("Search items", text: $filter.search)
-                Menu {
-                    Picker("Review status", selection: $filter.review) {
-                        ForEach(ItemFilter.Review.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Picker("Category", selection: $filter.category) {
-                        Text("All categories").tag(nil as String?)
-                        Text("Uncategorized").tag(Optional(""))
-                        ForEach(ItemFilter.categories(items.map(\.category)), id: \.self) {
-                            Text($0).tag(Optional($0))
-                        }
-                    }
-                } label: {
-                    Label(
-                        "Filter items",
-                        systemImage: filter.category != nil || filter.review != .all
-                            ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                }
-                Menu {
-                    Picker("Sort items", selection: $filter.order) {
-                        ForEach(ItemFilter.Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                } label: {
-                    Label("Sort items", systemImage: "arrow.up.arrow.down")
-                }
-            }.labelStyle(.iconOnly).buttonStyle(.borderless)
             if filter != ItemFilter() {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(results.count) of \(items.count) · \(filter.order.rawValue)")
-                        if filter.review != .all { Text(filter.review.rawValue) }
+                        if filter.detail != .all { Text(filter.detail.rawValue) }
                         if let category = filter.category {
                             Text(category.isEmpty ? "Uncategorized" : category)
                         }
@@ -114,9 +113,7 @@ struct ItemList: View {
             }
             if results.isEmpty { ContentUnavailableView("No matching items", systemImage: "magnifyingglass") }
             ForEach(results, id: \.id) { item in
-                Button {
-                    editor = item
-                } label: {
+                NavigationLink(value: RoomDestination.item(item)) {
                     ItemRow(item: item)
                 }
                 .foregroundStyle(.primary)
@@ -130,52 +127,90 @@ struct ItemList: View {
                 }
             }
         } header: {
-            Text("Items (\(items.count))")
+            HStack(spacing: 0) {
+                Text("Items").font(.headline).foregroundStyle(Color(uiColor: .label))
+                Spacer()
+                Button {
+                    searching.toggle()
+                    if !searching { filter.search = "" }
+                } label: {
+                    Label("Search items", systemImage: "magnifyingglass")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                Menu {
+                    Picker("Item details", selection: $filter.detail) {
+                        ForEach(ItemFilter.DetailFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Category", selection: $filter.category) {
+                        Text("All categories").tag(nil as String?)
+                        Text("Uncategorized").tag(Optional(""))
+                        ForEach(ItemFilter.categories(items.map(\.category)), id: \.self) {
+                            Text($0).tag(Optional($0))
+                        }
+                    }
+                } label: {
+                    Label(
+                        "Filter items",
+                        systemImage: filter.category != nil || filter.detail != .all
+                            ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                Menu {
+                    Picker("Sort items", selection: $filter.order) {
+                        ForEach(ItemFilter.Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                } label: {
+                    Label("Sort items", systemImage: "arrow.up.arrow.down")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            .font(.body)
+            .textCase(nil)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .onChange(of: searching) { searchFocused = searching }
         }
     }
 }
 
 struct ItemRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let item: Belonging
     var body: some View {
+        let count = item.photos.count
+        let category = item.category.trimmed
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
         HStack(spacing: 12) {
             Thumbnail(asset: item.cover, side: 54)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title).font(.headline)
-                Text(item.cents == nil ? "Price not recorded" : item.total.usd)
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Text("\(item.photos.count) \(item.photos.count == 1 ? "photo" : "photos")").font(.caption)
+            layout {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).font(.headline)
+                    HStack(spacing: 6) {
+                        if category.isEmpty {
+                            Text("^[\(count) photo](inflect: true)")
+                        } else {
+                            Text("\(category) · ^[\(count) photo](inflect: true)")
+                        }
+                        if item.hasReceipt {
+                            Image(systemName: "receipt").accessibilityLabel("Receipt attached")
+                        }
+                        if !item.serial.trimmed.isEmpty {
+                            Image(systemName: "barcode").accessibilityLabel("Serial number added")
+                        }
+                    }
                     .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(item.reviewed ? "Reviewed" : "Needs review").font(.caption.bold())
-                .foregroundStyle(item.reviewed ? Color.accentColor : Color.primary)
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(
-                    (item.reviewed ? Color.accentColor : .orange).opacity(0.14), in: .rect(cornerRadius: 10))
-        }
-    }
-}
-
-struct ReviewSession: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var queue: [Belonging]
-
-    init(items: [Belonging]) {
-        _queue = State(initialValue: items.filter { !$0.reviewed })
-    }
-
-    var body: some View {
-        if let item = queue.first {
-            ItemEditor(
-                item: item, remaining: queue.count,
-                next: {
-                    if queue.count > 1 { queue.removeFirst() } else { dismiss() }
                 }
-            ).id(item.id)
-        } else {
-            ContentUnavailableView("All items reviewed", systemImage: "checkmark.circle")
-                .onAppear { dismiss() }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if item.cents != nil {
+                    Text(item.total.usd).font(.body.weight(.medium).monospacedDigit())
+                        .layoutPriority(1)
+                } else {
+                    Text("—").foregroundStyle(.secondary).accessibilityLabel("No price")
+                }
+            }
         }
     }
 }

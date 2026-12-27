@@ -5,14 +5,14 @@ struct CaptureView: View {
     @Environment(Storage.self) private var storage
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
-    let room: Room
-    let role: Role
+    let room: Room?
+    var role: Role = .item
     var item: Belonging?
     @State private var photos: [PhotosPickerItem] = []
-    var finished: (() -> Void)?
-    var scanSerial: ((Original) -> Void)?
+    var singlePhoto: ((Original) throws -> Void)?
     var receiptSaved: ((Assignment) -> Void)?
     private var saved: [Assignment] {
+        guard let room else { return [] }
         if let item { return role == .receipt ? item.receipts : item.photos }
         return role == .overview ? room.overviews : room.pending
     }
@@ -29,17 +29,19 @@ struct CaptureView: View {
         VStack(spacing: 16) {
             HStack {
                 VStack(alignment: .leading) {
-                    Text(room.name).font(.headline)
-                    Text(
-                        scanSerial != nil
-                            ? "Scan serial number"
-                            : role == .overview
-                                ? "Room overviews" : role == .receipt ? "Receipts" : "Item photos"
-                    )
-                    .foregroundStyle(.secondary)
+                    Text(room?.name ?? "Exterior Photo").font(.headline)
+                    if room != nil {
+                        Text(
+                            singlePhoto != nil
+                                ? "Scan serial number"
+                                : role == .overview
+                                    ? "Room overviews" : role == .receipt ? "Receipts" : "Item photos"
+                        )
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
-                if scanSerial == nil {
+                if singlePhoto == nil {
                     Text("\(saved.count) saved").font(.subheadline.monospacedDigit())
                     Button {
                         inspected = latest
@@ -63,7 +65,8 @@ struct CaptureView: View {
                     } actions: {
                         if camera.denied {
                             Link(
-                                "Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
+                                "Open Settings",
+                                destination: URL(string: UIApplication.openSettingsURLString)!)
                         }
                     }
                 } else {
@@ -87,10 +90,10 @@ struct CaptureView: View {
                 }
             }
             StorageWarning().font(.footnote)
-            if busy { Text(scanSerial == nil ? "Saving…" : "Loading…").font(.subheadline) }
+            if busy { Text(singlePhoto == nil ? "Saving…" : "Loading…").font(.subheadline) }
             HStack {
                 PhotosPicker(
-                    selection: $photos, maxSelectionCount: scanSerial == nil ? nil : 1,
+                    selection: $photos, maxSelectionCount: singlePhoto == nil ? nil : 1,
                     selectionBehavior: .ordered, matching: .images,
                     preferredItemEncoding: .current
                 ) {
@@ -108,13 +111,13 @@ struct CaptureView: View {
                 .opacity(camera.ready ? 1 : 0.4)
                 Spacer()
                 Button {
-                    if let finished { finished() } else { dismiss() }
+                    dismiss()
                 } label: {
                     Image(systemName: "checkmark").font(.title2.bold()).frame(width: 60, height: 60)
                         .background(Color.accentColor, in: Circle())
-                }.accessibilityLabel("Done").opacity(scanSerial == nil ? 1 : 0)
-                    .disabled(scanSerial != nil || busy || failed != nil || !photos.isEmpty)
-                    .accessibilityHidden(scanSerial != nil)
+                }.accessibilityLabel("Done").opacity(singlePhoto == nil ? 1 : 0)
+                    .disabled(singlePhoto != nil || busy || failed != nil || !photos.isEmpty)
+                    .accessibilityHidden(singlePhoto != nil)
             }.padding(.horizontal, 30)
         }
         .padding(.vertical)
@@ -160,12 +163,14 @@ struct CaptureView: View {
     }
 
     private func save(_ original: Original) throws {
-        if let scanSerial {
-            scanSerial(original)
+        failed = original
+        if let singlePhoto {
+            try singlePhoto(original)
+            failed = nil
             dismiss()
             return
         }
-        failed = original
+        guard let room else { throw InventoryError("Room unavailable.") }
         let link = try storage.save(original, room: room, role: role, item: item)
         last = link.asset
         failed = nil
@@ -183,7 +188,8 @@ struct CaptureView: View {
                 }
                 while let next = photos.first {
                     guard let data = try await next.loadTransferable(type: Data.self) else {
-                        throw InventoryError("This photo could not be loaded. Check that it’s on this device.")
+                        throw InventoryError(
+                            "This photo could not be loaded. Check that it’s on this device.")
                     }
                     try save(Original(data))
                     photos.removeFirst()

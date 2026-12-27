@@ -136,7 +136,7 @@ struct Original: Sendable {
                 item.number = old.number
                 item.coverID = old.coverID
                 item.room = local(old.room)
-                item.reviewed = old.reviewed
+                item.flaggedForReview = old.flaggedForReview
             case (let link as Assignment, let old as Assignment):
                 link.item = local(old.item)
                 link.room = local(old.room)
@@ -175,7 +175,6 @@ struct Original: Sendable {
             home.nextSequence += 1
             context.insert(link)
             link.item = item
-            item?.reviewed = false
             return link
         }
     }

@@ -23,56 +23,229 @@ struct Attachments: View {
     @Binding var capture: Role?
     let reader: ReceiptReader
     @State private var importing = false
+    @State private var expanded = false
     @State private var error: String?
     @Binding var inspecting: Assignment?
+    @Binding var loading: Bool
 
     var body: some View {
-        Section("Receipts") {
-            ForEach(Array(item.receipts.enumerated()), id: \.element.id) { index, link in
-                Button {
-                    inspecting = link
-                } label: {
-                    Label(
-                        "Receipt \(index + 1)",
-                        systemImage: link.asset?.type == "com.adobe.pdf" ? "doc" : "photo")
+        let receipts = item.receipts
+        if !receipts.isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                ForEach(Array(receipts.enumerated()), id: \.element.id) { index, link in
+                    Button {
+                        inspecting = link
+                    } label: {
+                        Label(
+                            "Receipt \(index + 1)",
+                            systemImage: link.asset?.type == "com.adobe.pdf" ? "doc" : "photo")
+                    }
+                    Suggestions(link: link, draft: $draft, reader: reader)
                 }
-                Suggestions(link: link, draft: $draft, reader: reader)
+            } label: {
+                DetailLabel(
+                    title: "Receipts", symbol: "receipt", color: .blue,
+                    summary: String(localized: "\(receipts.count) attached")
+                )
             }
-            Button("Photograph or Import Receipt", systemImage: "camera") { capture = .receipt }
-            Button("Choose from Files", systemImage: "doc.badge.plus") { importing = true }
-                .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
-                    do {
-                        guard let room = item.room else { throw InventoryError("Room unavailable.") }
-                        let url = try result.get()
-                        let scoped = url.startAccessingSecurityScopedResource()
-                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                        let data = try Data(contentsOf: url)
-                        let original = try Original(data, allowPDF: true)
-                        let link = try storage.save(original, room: room, role: .receipt, item: item)
-                        reader.read(link, storage: storage, draft: $draft)
-                    } catch { self.error = error.localizedDescription }
+        }
+        if receipts.isEmpty || expanded {
+            PhotoSourceMenu(loading: $loading, camera: {
+                expanded = true
+                capture = .receipt
+            }, imported: attach) {
+                Button("Choose from Files", systemImage: "doc.badge.plus") { importing = true }
+            } label: {
+                HStack(spacing: 12) {
+                    DetailIcon(symbol: "receipt", color: .blue)
+                    Text("Add Receipt")
+                    Spacer()
+                    Image(systemName: "plus.circle").accessibilityHidden(true)
                 }
-                .problem($error)
-                .problem(Binding(get: { reader.error }, set: { reader.error = $0 }))
+                .frame(minHeight: 44).contentShape(.rect)
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
+                do {
+                    let url = try result.get()
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url)
+                    let original = try Original(data, allowPDF: true)
+                    try attach(original)
+                } catch { self.error = error.localizedDescription }
+            }
+            .problem($error)
+            .problem(Binding(get: { reader.error }, set: { reader.error = $0 }))
+        }
+    }
+
+    private func attach(_ original: Original) throws {
+        guard let room = item.room else { throw InventoryError("Room unavailable.") }
+        let link = try storage.save(original, room: room, role: .receipt, item: item)
+        expanded = true
+        reader.read(link, storage: storage, draft: $draft)
+    }
+}
+
+struct SerialNumberField: View {
+    @Environment(Storage.self) private var storage
+    let item: Belonging
+    @Binding var value: String
+    @State private var camera = false
+    @State private var libraryLoading = false
+    @State private var choosing = false
+    @FocusState private var editing: Bool
+    @State private var scan: Scan?
+    @State private var text: String?
+    @State private var error: String?
+
+    private struct Scan: Identifiable {
+        let id = UUID()
+        let data: Data
+        var photo: Assignment?
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                DetailIcon(symbol: "barcode", color: .purple)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Serial number").accessibilityHidden(true)
+                    TextField("Serial number", text: $value, prompt: Text("Enter number"))
+                        .font(.subheadline).foregroundStyle(editing ? .primary : .secondary)
+                        .autocorrectionDisabled().focused($editing)
+                        .accessibilityLabel("Serial number")
+                }
+                .contentShape(.rect)
+                .onTapGesture { editing = true }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                if !value.trimmed.isEmpty { DetailCheck() }
+                if scan != nil {
+                    ProgressView().accessibilityLabel("Reading serial number")
+                } else {
+                    PhotoSourceMenu(
+                        loading: $libraryLoading, limit: 1, camera: { camera = true },
+                        imported: { scan = Scan(data: $0.data) }
+                    ) {
+                        if let first = item.photos.first {
+                            Button("From Item Photos", systemImage: "photo.stack") {
+                                editing = false
+                                if item.photos.count == 1 {
+                                    read(first)
+                                } else {
+                                    choosing = true
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "text.viewfinder").accessibilityHidden(true)
+                            Text("Scan")
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: 44).contentShape(.rect).fixedSize()
+                    }
+                }
+            }
+            if let text, scan == nil {
+                SerialSuggestion(text: text) { candidate in
+                    if let candidate { value = candidate }
+                    self.text = nil
+                }
+            }
+        }
+        .onChange(of: value) { text = nil }
+        .fullScreenCover(isPresented: $camera) {
+            if let room = item.room {
+                CaptureView(room: room, singlePhoto: { scan = Scan(data: $0.data) })
+            }
+        }
+        .sheet(isPresented: $choosing) {
+            SerialPhotoPicker(photos: item.photos, choosing: $choosing, select: read)
+                .presentationDetents([.medium, .large])
+        }
+        .task(id: scan?.id) {
+            guard let scan else { return }
+            text = nil
+            do {
+                let result = try await Recognition.read(scan.data, pdf: false)
+                try Task.checkCancellation()
+                if let photo = scan.photo, photo.modelContext != nil, !photo.isDeleted {
+                    try storage.write {
+                        if !result.isEmpty { photo.recognizedText = result }
+                        photo.recognitionError = result.isEmpty ? "No text found." : ""
+                    }
+                }
+                text = result
+            } catch {
+                if Task.isCancelled { return }
+                self.error = error.localizedDescription
+            }
+            self.scan = nil
+        }
+        .problem($error)
+    }
+
+    private func read(_ photo: Assignment) {
+        guard let data = photo.asset?.originalData else {
+            error = "Original photo unavailable."
+            return
+        }
+        scan = Scan(data: data, photo: photo)
+    }
+}
+
+private struct SerialSuggestion: View {
+    let text: String
+    let finish: (String?) -> Void
+
+    var body: some View {
+        HStack {
+            if let candidate = ReceiptFields.serial(text) {
+                Button("Use \(candidate)") { finish(candidate) }
+            } else {
+                Text(text.isEmpty ? "No text found. Try a closer photo." : "No clear serial number found.")
+                    .foregroundStyle(.secondary).font(.subheadline)
+            }
+            Spacer()
+            Button("Dismiss scan", systemImage: "xmark.circle.fill") { finish(nil) }
+                .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.borderless)
+        if !text.isEmpty {
+            DisclosureGroup("Extracted text") {
+                Text(text).font(.footnote).textSelection(.enabled)
+            }
         }
     }
 }
 
-struct SerialPhotos: View {
-    let item: Belonging
-    @Binding var draft: ItemDraft
-    @State private var reader = ReceiptReader()
+private struct SerialPhotoPicker: View {
+    let photos: [Assignment]
+    @Binding var choosing: Bool
+    let select: (Assignment) -> Void
 
     var body: some View {
-        if !item.photos.isEmpty {
-            Section("Read Serial from Item Photos") {
-                ForEach(item.photos) { link in
-                    HStack {
-                        Thumbnail(asset: link.asset, side: 42)
-                        Suggestions(link: link, draft: $draft, reader: reader)
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))]) {
+                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                        Button {
+                            choosing = false
+                            select(photo)
+                        } label: {
+                            Thumbnail(asset: photo.asset)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Scan photo \(index + 1)")
                     }
-                }
-            }.problem(Binding(get: { reader.error }, set: { reader.error = $0 }))
+                }.padding()
+            }
+            .navigationTitle("Scan Item Photo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } }
+            }
         }
     }
 }
@@ -81,7 +254,6 @@ struct ReceiptPreview: View {
     @Environment(Storage.self) private var storage
     @Environment(\.dismiss) private var dismiss
     let link: Assignment
-    @State private var deleting = false
     @State private var exporting = false
     @State private var error: String?
 
@@ -92,10 +264,15 @@ struct ReceiptPreview: View {
                     NavigationStack {
                         PDFPreview(document: pdf).navigationTitle("Receipt")
                             .navigationBarTitleDisplayMode(.inline)
-                            .toolbar { Button("Done") { dismiss() } }
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    DeleteMediaMenu(name: "Receipt", action: remove)
+                                }
+                                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+                            }
                     }
                 } else {
-                    Inspector(asset: asset)
+                    Inspector(asset: asset, deleteName: "Receipt", onDelete: remove)
                 }
                 let type = UTType(asset.type) ?? .data
                 Button("Save Original", systemImage: "square.and.arrow.down") { exporting = true }
@@ -108,13 +285,12 @@ struct ReceiptPreview: View {
             } else {
                 ContentUnavailableView("Original unavailable", systemImage: "doc")
             }
-            Button("Delete Receipt", role: .destructive) { deleting = true }.padding()
         }
-        .modifier(
-            DeleteConfirmation(name: "Receipt", showing: $deleting) {
-                try storage.remove([link])
-                dismiss()
-            })
+    }
+
+    private func remove() throws {
+        try storage.remove([link])
+        dismiss()
     }
 }
 
@@ -139,17 +315,11 @@ private struct Suggestions: View {
                 Text(link.recognitionError).foregroundStyle(.secondary).font(.caption)
             }
             if !link.recognizedText.isEmpty {
-                if link.role == .receipt {
-                    let parsed = ReceiptFields(link.recognizedText)
-                    if let store = parsed.store { Button("Use store \(store)") { draft.store = store } }
-                    if let date = parsed.date { Button("Use date \(date)") { draft.purchased = date } }
-                    if let total = parsed.total {
-                        ReceiptPrice(total: total, draft: $draft)
-                    }
-                } else if let serial = ReceiptFields.serial(link.recognizedText) {
-                    Button("Use serial \(serial)") { draft.serial = serial }
-                } else {
-                    Text("No clear serial number found.")
+                let parsed = ReceiptFields(link.recognizedText)
+                if let store = parsed.store { Button("Use store \(store)") { draft.store = store } }
+                if let date = parsed.date { Button("Use date \(date)") { draft.purchased = date } }
+                if let total = parsed.total {
+                    ReceiptPrice(total: total, draft: $draft)
                 }
                 DisclosureGroup("Extracted text") {
                     Text(link.recognizedText).font(.footnote).textSelection(.enabled)
@@ -172,7 +342,8 @@ struct ReceiptPrice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Receipt total \((Decimal(total) / 100).usd)").bold()
-            Text("Use only if this receipt covers this item alone.").font(.footnote).foregroundStyle(.secondary)
+            Text("Use only if this receipt covers this item alone.").font(.footnote).foregroundStyle(
+                .secondary)
             Button("Use as Unit Price") { draft.price = Self.price(cents: total, units: 1) }
             if let count = Int(draft.quantity), (2...99999).contains(count) {
                 Button("Divide by \(count)") { draft.price = Self.price(cents: total, units: count) }
@@ -187,7 +358,9 @@ private struct OriginalFile: FileDocument {
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws {
-        guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        guard let bytes = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         data = bytes
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {

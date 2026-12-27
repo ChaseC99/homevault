@@ -6,8 +6,17 @@ extension Storage {
         try remove(room.assignments ?? []) { context.delete(room) }
     }
 
+    /// Detach originals before deleting the item. Receipt cleanup and the move back
+    /// to the room's capture queue must either both succeed or both roll back.
     func remove(_ item: Belonging) throws {
-        try remove(item.links ?? []) { context.delete(item) }
+        let photos = item.photos
+        guard item.modelContext == context, !item.isDeleted, let room = item.room,
+            photos.allSatisfy({ $0.room == room })
+        else { throw InventoryError("Choose an item in this room.") }
+        try remove(item.receipts) {
+            for photo in photos { photo.item = nil }
+            context.delete(item)
+        }
     }
 
     func remove(_ links: [Assignment], then finish: () -> Void = {}) throws {
@@ -18,7 +27,6 @@ extension Storage {
             for link in links {
                 if link.room?.coverID == link.asset?.id { link.room?.coverID = nil }
                 if link.item?.coverID == link.asset?.id { link.item?.coverID = nil }
-                link.item?.reviewed = false
                 context.delete(link)
             }
             for asset in candidates where asset.home?.coverID != asset.id {
@@ -108,7 +116,6 @@ struct RemovedPhoto {
     let position: Int
     let sequence: Int
     let cover: Bool
-    let before: ReviewSnapshot
     let linkID: UUID
 
     init(_ photo: Assignment, item: Belonging) throws {
@@ -119,7 +126,6 @@ struct RemovedPhoto {
         position = photo.position
         sequence = photo.sequence
         cover = item.coverID == asset.id
-        before = ReviewSnapshot(item)
         linkID = photo.id
     }
 }
@@ -146,7 +152,6 @@ extension Storage {
             context.insert(photo)
             photo.item = item
             if removed.cover && item.coverID == nil { item.coverID = asset.id }
-            item.reviewed = removed.before.reviewed && removed.before.matches(item)
         }
     }
 }

@@ -110,6 +110,7 @@ private struct PropertyWorkspace: View {
     @State private var selection: PropertyDestination?
     @State private var report = false
     @State private var editing = false
+    @State private var editorBlocked = false
 
     var body: some View {
         NavigationSplitView {
@@ -117,6 +118,7 @@ private struct PropertyWorkspace: View {
                 home: home, selection: $selection, report: $report, settings: $settings,
                 selectProperty: selectProperty
             )
+            .disabled(editorBlocked)
             .navigationSplitViewColumnWidth(min: 270, ideal: 320, max: 410)
             .background(sizeClass == .compact ? Color(uiColor: .systemGroupedBackground) : .clear)
         } detail: {
@@ -130,6 +132,7 @@ private struct PropertyWorkspace: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .onPreferenceChange(EditorBlocked.self) { editorBlocked = $0 }
         .onChange(of: sizeClass, initial: true) {
             if selection == nil {
                 if let lastRoom, home.rooms.contains(where: { $0.id == lastRoom }) {
@@ -155,13 +158,15 @@ private struct PropertyWorkspace: View {
             }
         }
         .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
-        .fullScreenCover(isPresented: $report) {
+        .sheet(isPresented: $report) {
             NavigationStack {
                 ReportScreen(home: home)
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Done") { report = false } }
+                        ToolbarItem(placement: .cancellationAction) { Button("Close") { report = false } }
                     }
             }
+            .presentationSizing(.page)
+            .presentationDragIndicator(.visible)
         }
     }
 }
@@ -170,6 +175,7 @@ private struct RoomDetail: View {
     let room: Room
     @Binding var readingPosition: UUID?
     @State private var restoreTarget: UUID?
+    @State private var path: [RoomDestination] = []
 
     init(room: Room, readingPosition: Binding<UUID?>) {
         self.room = room
@@ -178,18 +184,20 @@ private struct RoomDetail: View {
     }
 
     var body: some View {
-        GeometryReader { viewport in
-            ScrollViewReader { proxy in
-                RoomView(
-                    room: room, readingPosition: $readingPosition,
-                    viewportCenter: viewport.frame(in: .global).midY
-                )
-                .task {
-                    guard let target = restoreTarget else { return }
-                    restoreTarget = nil
-                    await Task.yield()
-                    guard !Task.isCancelled else { return }
-                    proxy.scrollTo(target, anchor: .center)
+        NavigationStack(path: $path) {
+            GeometryReader { viewport in
+                ScrollViewReader { proxy in
+                    RoomView(
+                        room: room, path: $path, readingPosition: $readingPosition,
+                        viewportCenter: viewport.frame(in: .global).midY
+                    )
+                    .task {
+                        guard let target = restoreTarget else { return }
+                        restoreTarget = nil
+                        await Task.yield()
+                        guard !Task.isCancelled else { return }
+                        proxy.scrollTo(target, anchor: .center)
+                    }
                 }
             }
         }
@@ -198,16 +206,18 @@ private struct RoomDetail: View {
 
 struct NamedField: View {
     let name: LocalizedStringKey
+    let prompt: LocalizedStringKey
     @Binding var value: String
-    init(_ name: LocalizedStringKey, text: Binding<String>) {
+    init(_ name: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey = "Optional") {
         self.name = name
+        self.prompt = prompt
         _value = text
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(name, text: $value, prompt: Text("Not recorded"))
+            TextField(name, text: $value, prompt: Text(prompt))
                 .accessibilityLabel(Text(name))
         }
     }
