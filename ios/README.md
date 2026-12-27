@@ -13,6 +13,16 @@ Open [CasaCentral.xcodeproj](CasaCentral.xcodeproj) in Xcode and select the **Ca
 7. Tap **Category** to choose a suggestion such as **Home Fixtures / Equipment** or type your own. Checkmarks and summaries show which details you’ve added. Expand **Purchase** or **Brand & model** to choose a field. Expanding **Condition & notes** places the cursor in Notes. In the room, use **Filter items** to find a missing name, photo, price, purchase date, receipt or serial number. Choose **Uncategorized** to find items without a category. Sort by order added, name, quantity or unit price. Unknown prices appear last.
 8. Choose **Inventory Report** above the rooms, or **Generate PDF** in **Overview**. Once a property has at least one item, including a draft, choose what to include, generate a preview and save it to Files or use the system share sheet to print or send it. **Close** returns to where you were. A PDF is a client copy. It cannot restore an editable inventory.
 
+## Camera controls
+
+Pinch the viewfinder to zoom in or out. With VoiceOver, select the viewfinder and swipe up or down to adjust zoom. Tap a detail to focus and meter exposure where the device supports it. Use the shutter or a volume button to take a photo. The camera controls sit below the filmstrip in portrait and on the right in landscape.
+
+The controls float over a full-screen viewfinder on iPhone and iPad. New camera photos are cropped at capture resolution to match the scene visible when you press the shutter. The app saves that frame as a high-quality JPEG without the controls. It does not keep the area outside the viewfinder. Existing images and library imports keep their original framing and file format.
+
+When there are no photos for the current destination, the room and photo type appear above the shutter. Once there are photos, the filmstrip and count take their place. **Add Items** counts every photo still to sort, including photos from earlier sessions.
+
+Tap a thumbnail to check the room and see the full photo. Swipe between shots and pinch or double-tap to inspect details. Tap **Camera** to keep shooting or **Done** from the viewfinder to leave.
+
 ## Data and recovery
 
 Each installation starts empty. The app uses a versioned SwiftData store without CloudKit. Upgrading from the original schema preserves saved items and media. The web prototype and the native app do not exchange records. Original images and receipt PDFs live in external SwiftData storage. A photo is counted only after a successful save. Keep the capture screen open to retry an unsaved shot. Deleting the app can remove the inventory.
@@ -38,6 +48,7 @@ The scale tests intentionally reuse synthetic landscape and portrait images. The
 
 | Area | Evidence |
 | --- | --- |
+| Camera filmstrip | On iPhone 17e and iPad Pro 11-inch simulators with iOS 27.3, synthetic captures verified bottom controls in portrait, pinch zoom in both directions, seven landscape shots, thumbnail selection, swipe review, return to capture and the sorting count. Real optics, hardware buttons and haptics still require device checks. |
 | Room photos and item details | On iPhone 18 Pro and iPad Pro 11-inch simulators running iOS 27.3, UI tests checked swiping both ways, choosing a cover, converting a photo, reopening a saved purchase and filtering by missing price. The tests use synthetic camera images. |
 | Capture and labeling | On iPhone 17e and iPad Air 11-inch simulators running iOS 27.3, UI tests covered leaving Assign Photos with and without a typed name, creating an item from two photos, adding the last photo to an existing item, editing and reopening an item, removing an item, and undoing a photo deletion. Both devices also checked disabled PDF generation for empty properties and export with a partially sorted room. |
 | Persistence | Disk tests checked original JPEG and PNG bytes, room membership, capture order and the V1 upgrade. A saved draft and its original survived the upgrade. Tests covered failed saves, retry, failed photo assignment, deletion of shared media and a 50-photo sequence. |
@@ -51,6 +62,7 @@ The scale tests intentionally reuse synthetic landscape and portrait images. The
 
 - Confirm the deployment target against the organizer’s hardware, reserve the app name, and confirm the signing team and bundle identifier.
 - Run the [pilot walkthrough](../IOS_TRANSITION.md#testflight-a-walkthrough) on both physical devices. Check rapid capture, rotation, denied and restored permissions, outdoor GPS, interruption, real HEIC originals and relaunch in airplane mode.
+- Check that a volume-button press saves one photo in the live camera and that review and import restore normal button behavior. Verify lens changes, focus, exposure and shutter feedback on supported hardware. Compare objects at each edge of the viewfinder with the saved frame in portrait and landscape at several zoom levels.
 - Check large text, VoiceOver, keyboard navigation, resizing during editing, and failed saves on a nearly full device.
 - Compare distinct full-resolution photos and receipts on both devices. Measure memory, storage and export limits. Verify filled PDF forms, sharing, printing and opening the exported file in another app.
 - Keep a populated test store for future schema upgrade tests. Collect organizer feedback before widening distribution.

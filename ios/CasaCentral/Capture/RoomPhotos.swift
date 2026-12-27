@@ -129,7 +129,7 @@ struct RoomPhotos: View {
                 TabView(selection: Binding(get: { selected.id }, set: { selectedID = $0 })) {
                     ForEach(photos) { photo in
                         Tab(value: photo.id) {
-                            RoomPhotoPage(asset: photo.asset, selected: photo.id == selected.id)
+                            PhotoPage(asset: photo.asset, selected: photo.id == selected.id)
                         }
                     }
                 }
@@ -183,7 +183,7 @@ struct RoomPhotos: View {
     }
 }
 
-private struct RoomPhotoPage: View {
+struct PhotoPage: View {
     let asset: MediaAsset?
     let selected: Bool
     @State private var scale: CGFloat = 1
