@@ -108,14 +108,26 @@ private struct PropertyWorkspace: View {
     let selectProperty: (UUID) -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selection: PropertyDestination?
+    @State private var roomPath: [RoomDestination] = []
     @State private var report = false
     @State private var editing = false
     @State private var editorBlocked = false
 
+    private var sidebarSelection: Binding<PropertyDestination?> {
+        Binding {
+            selection
+        } set: { destination in
+            guard !editorBlocked else { return }
+            // Selecting the current room should also pop its item editor.
+            roomPath.removeAll()
+            selection = destination
+        }
+    }
+
     var body: some View {
         NavigationSplitView {
             RoomList(
-                home: home, selection: $selection, report: $report, settings: $settings,
+                home: home, selection: sidebarSelection, report: $report, settings: $settings,
                 selectProperty: selectProperty
             )
             .disabled(editorBlocked)
@@ -123,7 +135,7 @@ private struct PropertyWorkspace: View {
             .background(sizeClass == .compact ? Color(uiColor: .systemGroupedBackground) : .clear)
         } detail: {
             if case .room(let id) = selection, let room = home.rooms.first(where: { $0.id == id }) {
-                RoomDetail(room: room, readingPosition: $readingPositions[id]).id(id)
+                RoomDetail(room: room, readingPosition: $readingPositions[id], path: $roomPath).id(id)
             } else {
                 PropertyOverview(home: home, report: $report)
                     .toolbar {
@@ -175,11 +187,12 @@ private struct RoomDetail: View {
     let room: Room
     @Binding var readingPosition: UUID?
     @State private var restoreTarget: UUID?
-    @State private var path: [RoomDestination] = []
+    @Binding var path: [RoomDestination]
 
-    init(room: Room, readingPosition: Binding<UUID?>) {
+    init(room: Room, readingPosition: Binding<UUID?>, path: Binding<[RoomDestination]>) {
         self.room = room
         _readingPosition = readingPosition
+        _path = path
         _restoreTarget = State(initialValue: readingPosition.wrappedValue)
     }
 

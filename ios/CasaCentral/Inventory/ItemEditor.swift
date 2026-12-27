@@ -64,60 +64,72 @@ struct ItemEditor: View {
 
     var body: some View {
         let _ = storage.revision
-        Form {
-            Section {
-                ItemPhotos(
-                    item: item, loading: $loading, inspect: $inspect,
-                    camera: { if save() { capture = .item } },
-                    choose: { if save() { choosing = true } }
-                )
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                if let removed {
-                    Button("Undo Photo Removal", systemImage: "arrow.uturn.backward") {
-                        perform {
-                            try storage.restore(removed, to: item)
-                            self.removed = nil
+        ScrollViewReader { proxy in
+            Form {
+                Section {
+                    ItemPhotos(
+                        item: item, loading: $loading, inspect: $inspect,
+                        camera: { if save() { capture = .item } },
+                        choose: { if save() { choosing = true } }
+                    )
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    if let removed {
+                        Button("Undo Photo Removal", systemImage: "arrow.uturn.backward") {
+                            perform {
+                                try storage.restore(removed, to: item)
+                                self.removed = nil
+                            }
                         }
                     }
-                }
-                if let appended, appended.item == item, appended.photos.isSubset(of: item.photos.map(\.id)) {
-                    Button("Undo Added Photos", systemImage: "arrow.uturn.backward") {
-                        guard save() else { return }
-                        perform {
-                            try storage.undo(appended)
-                            self.appended = nil
+                    if let appended, appended.item == item, appended.photos.isSubset(of: item.photos.map(\.id)) {
+                        Button("Undo Added Photos", systemImage: "arrow.uturn.backward") {
+                            guard save() else { return }
+                            perform {
+                                try storage.undo(appended)
+                                self.appended = nil
+                            }
                         }
                     }
-                }
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Item name").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-                        TextField("Item name", text: $draft.name, prompt: Text("Enter an item name"))
-                            .font(.title2.bold()).submitLabel(.done)
-                            .accessibilityLabel("Item name")
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Item name").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                            TextField("Item name", text: $draft.name, prompt: Text("Enter an item name"))
+                                .font(.title2.bold()).submitLabel(.done)
+                                .accessibilityLabel("Item name")
+                        }
+                        if !draft.name.trimmed.isEmpty { DetailCheck() }
                     }
-                    if !draft.name.trimmed.isEmpty { DetailCheck() }
+                    CategoryField(value: $draft.category)
                 }
-                CategoryField(value: $draft.category)
+                Section("Optional details") {
+                    PurchaseFields(item: item, draft: $draft)
+                    Attachments(
+                        item: item, draft: $draft, capture: $capture, reader: reader, inspecting: $inspectingReceipt,
+                        loading: $loading
+                    )
+                    ProductFields(item: item, draft: $draft, proxy: proxy)
+                }
             }
-            Section("Optional details") {
-                PurchaseFields(item: item, draft: $draft)
-                Attachments(
-                    item: item, draft: $draft, capture: $capture, reader: reader, inspecting: $inspectingReceipt,
-                    loading: $loading
-                )
-                ProductFields(item: item, draft: $draft)
-            }
+            .contentMargins(.top, 12, for: .scrollContent)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .contentMargins(.top, 12, for: .scrollContent)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if let message {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.red)
                     .padding().frame(maxWidth: .infinity).background(.regularMaterial)
+            } else {
+                Button {
+                    if save() { dismiss() }
+                } label: {
+                    Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                .background(.bar)
             }
         }
-        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Item Details")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(message != nil || loading)
@@ -368,19 +380,29 @@ private struct PurchaseFields: View {
 private struct ProductFields: View {
     let item: Belonging
     @Binding var draft: ItemDraft
+    let proxy: ScrollViewProxy
+    @State private var showProduct = false
+    @State private var showNotes = false
+    @FocusState private var notesFocused: Bool
+
+    private enum Field { case model, notes }
 
     var body: some View {
-        DisclosureGroup {
+        DisclosureGroup(isExpanded: $showProduct) {
             NamedField("Brand", text: $draft.brand, prompt: "Enter brand")
             NamedField("Model", text: $draft.model, prompt: "Model name or number")
+                .id(Field.model)
         } label: {
             DetailLabel(
                 title: "Brand & model", symbol: "shippingbox", color: .indigo,
                 summary: [item.brand, item.modelName].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " · ")
             )
         }
+        .onChange(of: showProduct) {
+            if showProduct { withAnimation { proxy.scrollTo(Field.model, anchor: .center) } }
+        }
         SerialNumberField(item: item, value: $draft.serial)
-        DisclosureGroup {
+        DisclosureGroup(isExpanded: $showNotes) {
             Picker("Condition", selection: $draft.condition) {
                 Text(draft.condition.isEmpty ? "Choose" : "Clear condition").tag("")
                 let choices = ["New", "Good", "Fair", "Worn"]
@@ -390,15 +412,26 @@ private struct ProductFields: View {
                 }
             }
             VStack(alignment: .leading) {
-                Text("Notes").font(.caption).foregroundStyle(.secondary)
+                Text("Notes").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Notes", text: $draft.notes, prompt: Text("Add a note"), axis: .vertical)
                     .lineLimit(2...12)
+                    .focused($notesFocused)
+                    .accessibilityLabel("Notes")
             }
+            .id(Field.notes)
         } label: {
             DetailLabel(
                 title: "Condition & notes", symbol: "note.text", color: .orange,
                 summary: [item.condition, item.notes].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " · ")
             )
+        }
+        .onChange(of: showNotes) {
+            notesFocused = showNotes
+            if showNotes { withAnimation { proxy.scrollTo(Field.notes, anchor: .center) } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            // The form has less room once the keyboard and Done button have settled.
+            if notesFocused { withAnimation { proxy.scrollTo(Field.notes, anchor: .center) } }
         }
     }
 }
@@ -411,16 +444,26 @@ private struct CategoryField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                NamedField("Category", text: $value, prompt: "Choose or add a category").focused($focused)
+            HStack(spacing: 12) {
+                DetailIcon(symbol: "tag.fill", color: .accentColor)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Category").font(.headline).accessibilityHidden(true)
+                    TextField("Category", text: $value, prompt: Text("Choose or add a category"))
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .accessibilityLabel("Category")
+                }
                 if !value.trimmed.isEmpty { DetailCheck() }
             }
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+            .onTapGesture { focused = true }
             .onChange(of: focused) {
                 if focused {
                     choices = ItemFilter.categories(
                         [
                             "Furniture", "Electronics", "Appliances", "Art", "Decor",
-                            "Clothing", "Jewelry", "Tools", "Other",
+                            "Home Fixtures / Equipment", "Clothing", "Jewelry", "Tools", "Other",
                         ] + items.map(\.category))
                 }
             }

@@ -96,6 +96,48 @@ final class CasaCentralUITests: XCTestCase {
             .waitForExistence(timeout: 4))
     }
 
+    func testItemDetailsNavigationAndFields() {
+        launch(["-longRoom"])
+        let kitchen = app.buttons["Kitchen, 24 items"]
+        XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
+        kitchen.tap()
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        let category = app.textFields["Category"]
+        XCTAssertTrue(category.waitForExistence(timeout: 4))
+        if app.buttons["Switch property"].exists {
+            XCTAssertTrue(kitchen.isSelected)
+            kitchen.tap()
+            XCTAssertTrue(plate.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+            plate.tap()
+        }
+        category.tap()
+        category.typeText("Home")
+        tap("Home Fixtures / Equipment")
+        XCTAssertEqual(category.value as? String, "Home Fixtures / Equipment")
+        tap("Brand & model")
+        XCTAssertTrue(app.textFields["Model"].wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.textFields["Brand"].isHittable)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        captureScreen("Brand and model")
+        tap("Condition & notes")
+        let notes = app.textFields["Notes"]
+        XCTAssertTrue(notes.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        app.typeText("Light wear")
+        captureScreen("Focused notes")
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertLessThanOrEqual(notes.frame.maxY, done.frame.minY)
+        if let keyboard = app.keyboards.allElementsBoundByIndex.first {
+            XCTAssertLessThanOrEqual(done.frame.maxY, keyboard.frame.minY)
+        }
+        tap("Done")
+        XCTAssertTrue(plate.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        plate.tap()
+        XCTAssertEqual(category.value as? String, "Home Fixtures / Equipment")
+        XCTAssertEqual(app.buttons["Condition & notes"].value as? String, "Light wear")
+    }
+
     func testLastPhotoAndExistingItem() {
         launch(["-longRoom"])
         let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
