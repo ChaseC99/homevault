@@ -4,7 +4,7 @@ Open [CasaCentral.xcodeproj](CasaCentral.xcodeproj) in Xcode and select the **Ca
 
 ## Try the inventory workflow
 
-1. Choose **Add Property** on first launch. Tap **Properties** next to **Settings** or the property name above the room list to search, switch or add properties. Search by name, address or client. The checkmark shows the active home. The picker and **Overview** show property totals. Open **Overview** to edit the current property or **Settings** to edit organizer details.
+1. Choose **Add Property** on first launch. Start typing an address for Apple Maps suggestions or enter it manually. Tap **Properties** next to **Settings** or the property name above the room list to search, switch or add properties. Open **Overview** to edit the current property or **Settings** to edit organizer details.
 2. Choose **Add Rooms** beneath the rooms. Enter a custom name or tap a preset repeatedly for numbered rooms. Remove unwanted entries from the tray and save the batch.
 3. Open a room. The header shows its item count and total value. Tap the photo tile beside the name to take or import a room photo. In **Room Photos**, swipe between photos or tap a thumbnail. Double-tap to zoom in or out. Choose **Set as Room Cover** to put a photo first. **More Actions → Convert to Item** moves that photo into **Photos to Sort** and opens **Assign Photos** with it selected. Going back leaves it in **Photos to Sort**. For new belongings, tap **Add Items**, take photos or choose **Import**, then tap **Done**.
 4. Tap **Photos to Sort** to start with the first photo, or tap a thumbnail to start with that shot. Pinch a selected photo in **Assign Photos** to inspect it in place. Select other views of the same belonging. Enter a name and choose **Create Item**, or use **Add to Existing Item** and choose a record in the room. Back leaves the photos untouched. Use **Photo Actions** to move or delete selected photos. The section disappears once all photos are sorted.
@@ -61,7 +61,7 @@ The scale tests intentionally reuse synthetic landscape and portrait images. The
 ### Before an organizer pilot
 
 - Confirm the deployment target against the organizer’s hardware, reserve the app name, and confirm the signing team and bundle identifier.
-- Run the [pilot walkthrough](../IOS_TRANSITION.md#testflight-a-walkthrough) on both physical devices. Check rapid capture, rotation, denied and restored permissions, outdoor GPS, interruption, real HEIC originals and relaunch in airplane mode.
+- Run the [pilot walkthrough](../IOS_TRANSITION.md#testflight-a-walkthrough) on both physical devices. Check rapid capture, rotation, denied and restored permissions, Maps suggestions and manual address entry, interruption, real HEIC originals and relaunch in airplane mode.
 - Check that a volume-button press saves one photo in the live camera and that review and import restore normal button behavior. Verify lens changes, focus, exposure and shutter feedback on supported hardware. Compare objects at each edge of the viewfinder with the saved frame in portrait and landscape at several zoom levels.
 - Check large text, VoiceOver, keyboard navigation, resizing during editing, and failed saves on a nearly full device.
 - Compare distinct full-resolution photos and receipts on both devices. Measure memory, storage and export limits. Verify filled PDF forms, sharing, printing and opening the exported file in another app.

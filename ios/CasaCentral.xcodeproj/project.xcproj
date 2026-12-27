@@ -44,7 +44,6 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_CFBundleDisplayName": "Casa Central",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Photograph rooms, belongings and receipts for your inventory.",
-        "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Save the current coordinates to a property when you request it.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",

@@ -68,7 +68,7 @@ Use the working [PWA](README.md#workflow) at `e3c678e` and its tests for behavio
 
 | Workflow | Behavior to preserve | Reference |
 | --- | --- | --- |
-| Setup | A home can have an exterior photo, address, walkthrough dates and optional client details. Keep optional GPS separate from the address and open Maps on request. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
+| Setup | A home can have an exterior photo, address, walkthrough dates and optional client details. Offer Maps address suggestions, allow manual entry offline and open the saved address in Maps. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
 | Rooms | Add numbered presets or custom rooms in order. Change the cover, rename, search, filter and sort. Confirm deletion by name and preserve files still used elsewhere. | [Inventory journeys](tests/e2e/inventory.spec.ts) |
 | Camera | Start room capture from the current room. Offer the camera wherever photos can be imported. Separate overview and item capture. Save each shot immediately. Photos to Sort contribute no item or dollar value. | [Capture](src/components/Capture.tsx) |
 | Label | Select photos in Assign Photos. Only **Create Item** with a name or **Add to Existing Item** assigns them. Confirm **Remove Item** before removing the record and its receipts and returning the photos to the room in capture order. Undoing an append keeps the existing item. | [Labeling tests](tests/e2e/sorting.spec.ts) |

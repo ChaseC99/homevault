@@ -1,4 +1,3 @@
-import CoreLocation
 import PhotosUI
 import SwiftData
 import SwiftUI
@@ -12,7 +11,6 @@ struct PropertyForm: View {
     @State private var name = ""
     @State private var start = ""
     @State private var end = ""
-    @State private var location = LocationRequest()
     @State private var picked: PhotosPickerItem?
     @State private var photo: Original?
     @State private var clearCover = false
@@ -29,11 +27,7 @@ struct PropertyForm: View {
             Form {
                 Section {
                     NamedField("Property name", text: $name, prompt: "Enter a property name")
-                    VStack(alignment: .leading) {
-                        Text("Address").font(.caption).foregroundStyle(.secondary)
-                        TextField("Address", text: $address, axis: .vertical).textContentType(
-                            .fullStreetAddress)
-                    }
+                    AddressField(address: $address)
                 } footer: {
                     if first { Text("Properties don’t sync between devices.") }
                 }
@@ -56,7 +50,6 @@ struct PropertyForm: View {
                     CalendarField(label: "Start date", value: $start)
                     CalendarField(label: "End date", value: $end)
                 }
-                LocationSection(request: location)
                 Section("Client · Optional") {
                     NamedField("Client name", text: $client)
                     NamedField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(
@@ -91,12 +84,6 @@ struct PropertyForm: View {
                 if let home {
                     start = home.start
                     end = home.end
-                    if let lat = home.latitude, let lon = home.longitude {
-                        location.result = CLLocation(
-                            coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                            altitude: 0, horizontalAccuracy: home.accuracy ?? -1, verticalAccuracy: -1,
-                            timestamp: .now)
-                    }
                     name = home.name
                     address = home.address
                     client = home.client
@@ -109,7 +96,7 @@ struct PropertyForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(loading || name.trimmed.isEmpty || location.pending)
+                    Button("Save", action: save).disabled(loading || name.trimmed.isEmpty)
                 }
             }
             .problem($error)
@@ -125,13 +112,10 @@ struct PropertyForm: View {
                     throw InventoryError("End date must be on or after the start date.")
                 }
                 if photo != nil || clearCover { storage.setExterior(photo, on: property) }
-                property.latitude = location.result?.coordinate.latitude
-                property.longitude = location.result?.coordinate.longitude
-                property.accuracy = location.result?.horizontalAccuracy
                 property.start = start
                 property.end = end
                 property.name = name.trimmed
-                property.address = address
+                property.address = address.trimmed
                 property.client = client
                 property.email = email
                 property.phone = phone
@@ -417,18 +401,15 @@ private struct PropertySummary: View {
                     } catch is CancellationError {} catch { self.error = error.localizedDescription }
                 }.problem($error)
             }
-            if let lat = home.latitude, let lon = home.longitude,
-                let url = URL(string: "https://maps.apple.com/?ll=\(lat),\(lon)")
-            {
-                Link(destination: url) {
+            if !home.address.trimmed.isEmpty, let maps = URL(string: "https://maps.apple.com/") {
+                Link(destination: maps.appending(queryItems: [URLQueryItem(name: "q", value: home.address)]))
+                {
                     HStack {
-                        Label(home.address.isEmpty ? "Open in Maps" : home.address, systemImage: "mappin")
+                        Label(home.address, systemImage: "mappin")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                     }.font(.subheadline).foregroundStyle(.tint)
                 }.accessibilityHint("Open in Maps")
-            } else if !home.address.isEmpty {
-                Label(home.address, systemImage: "mappin").font(.subheadline)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Recorded value").font(.caption).foregroundStyle(.secondary)

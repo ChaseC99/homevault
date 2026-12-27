@@ -1,66 +1,78 @@
-import CoreLocation
+import MapKit
 import SwiftUI
 
-@MainActor @Observable final class LocationRequest: NSObject, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
-    var result: CLLocation?
-    var problem: String?
-    var pending = false
+@MainActor @Observable
+private final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
+    private let completer = MKLocalSearchCompleter()
+    private(set) var suggestions: [MKLocalSearchCompletion] = []
+    private(set) var unavailable = false
 
-    func request() {
-        pending = true
-        manager.delegate = self
-        if manager.authorizationStatus == .notDetermined {
-            manager.requestWhenInUseAuthorization()
-        } else {
-            locate()
-        }
+    override init() {
+        super.init()
+        completer.resultTypes = .address
+        completer.delegate = self
     }
 
-    private func locate() {
-        switch manager.authorizationStatus {
-        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
-        case .denied, .restricted:
-            problem = "Allow location access in Settings to save coordinates."
-            pending = false
-        default: break
+    func search(_ text: String) {
+        suggestions = []
+        unavailable = false
+        if text.trimmed.isEmpty {
+            completer.cancel()
         }
+        completer.queryFragment = text.trimmed
     }
 
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        Task { @MainActor in if self.pending { self.locate() } }
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        guard !completer.queryFragment.isEmpty else { return }
+        unavailable = false
+        suggestions = Array(completer.results.prefix(5))
     }
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        Task { @MainActor in
-            self.result = locations.last
-            self.pending = false
-        }
-    }
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in
-            self.problem = error.localizedDescription
-            self.pending = false
-        }
+
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        guard !completer.queryFragment.isEmpty else { return }
+        suggestions = []
+        unavailable = true
     }
 }
 
-struct LocationSection: View {
-    @Bindable var request: LocationRequest
+struct AddressField: View {
+    @Binding var address: String
+    @State private var search = AddressSearch()
+    @FocusState private var focused: Bool
 
     var body: some View {
-        Section("Coordinates · Optional") {
-            if let location = request.result {
-                let pair = "\(location.coordinate.latitude),\(location.coordinate.longitude)"
-                if let url = URL(string: "https://maps.apple.com/?ll=\(pair)") {
-                    Link("Open in Maps", destination: url)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Address").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Address", text: $address, axis: .vertical)
+                .textContentType(.fullStreetAddress)
+                .accessibilityLabel("Address")
+                .focused($focused)
+                .onChange(of: address) { if focused { search.search(address) } }
+                .onChange(of: focused) { if !focused { search.search("") } }
+            if focused {
+                if search.unavailable {
+                    Text("Maps suggestions unavailable. You can still enter the address.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                Text(pair).font(.caption).foregroundStyle(.secondary)
-                Button("Remove Coordinates", role: .destructive) { request.result = nil }
-            } else {
-                Button("Use Current Location", systemImage: "location") { request.request() }
-                    .disabled(request.pending)
+                ForEach(search.suggestions, id: \.self) { result in
+                    Button {
+                        focused = false
+                        address = [result.title, result.subtitle].filter { !$0.isEmpty }.joined(
+                            separator: ", ")
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Divider()
+                            Text(result.title).font(.subheadline.bold())
+                            if !result.subtitle.isEmpty {
+                                Text(result.subtitle).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
         }
-        .problem($request.problem)
     }
 }
