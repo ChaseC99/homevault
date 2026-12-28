@@ -1,14 +1,15 @@
 {
   "fill" : {
-    "automatic-gradient" : "extended-srgb:0.11373,0.37255,0.30196,1.00000"
+    "solid" : "extended-srgb:1.00000,0.40000,0.80000,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         { "image-name" : "House.svg", "name" : "House" }
       ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.36 },
-      "translucency" : { "enabled" : true, "value" : 0.4 }
+      "shadow" : { "kind" : "neutral", "opacity" : 0 },
+      "specular" : false,
+      "translucency" : { "enabled" : false, "value" : 0 }
     }
   ],
   "supported-platforms" : { "squares" : [ "iOS" ] }

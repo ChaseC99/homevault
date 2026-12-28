@@ -1,3 +1,8 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-  <path fill="#FFFDF8" fill-rule="evenodd" d="M212 467L484 234Q512 211 540 234L812 467Q832 485 814 508L811 512Q792 533 773 517L749 497V742Q749 777 714 777H310Q275 777 275 742V497L251 517Q232 533 213 512L210 508Q192 485 212 467ZM335 446V718H414V582Q414 552 444 552H580Q610 552 610 582V718H689V446L512 295ZM470 609V718H554V609Z"/>
+<svg width="1024" height="1024" viewBox="0 0 1254 1254" xmlns="http://www.w3.org/2000/svg">
+  <g fill="none" stroke="#FEFEFD" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="82" d="M854 231 V387"/>
+    <path stroke-width="94" d="M976 489 L640 213 Q627 202 614 213 L287 481 Q266 498 266 525 V956 Q266 1019 329 1019 H976"/>
+    <path stroke-width="86" d="M840 579 L638 404 Q627 394 616 404 L423 567 Q405 582 405 605 V838 Q405 880 447 880 H785"/>
+  </g>
+  <circle cx="750" cy="705" r="47" fill="#FEFEFD"/>
 </svg>
