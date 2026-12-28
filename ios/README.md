@@ -27,7 +27,7 @@ Tap a thumbnail to check the room and see the full photo. Swipe between shots an
 
 Each installation starts empty. The app uses a versioned SwiftData store without CloudKit. Upgrading from the original schema preserves saved items and media. The web prototype and the native app do not exchange records. Original images and receipt PDFs live in external SwiftData storage. A photo is counted only after a successful save. Keep the capture screen open to retry an unsaved shot. Deleting the app can remove the inventory.
 
-The [transition plan](../IOS_TRANSITION.md) covers product decisions, report checks and the physical-device walkthrough. The app target currently uses the provisional bundle identifier `com.casacentral.CasaCentral`. No team or distribution credentials are checked in.
+The [transition plan](../IOS_TRANSITION.md) covers product decisions, report checks and the physical-device walkthrough. The app’s bundle identifier is `com.carnarolisoftware.CasaCentral`. Builds installed with the previous identifier keep their inventories in a separate app container.
 
 ## Tests
 
