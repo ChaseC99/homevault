@@ -93,7 +93,7 @@ function Properties({ data }: { data: Inventory }) {
                 <CheckCircle2 size={24} />
               </span>
             </div>
-            <span className="eyebrow">WELCOME TO YOUR HOMEVAULT</span>
+            <span className="eyebrow">WELCOME TO CASA CENTRAL</span>
             <h2>
               Every home has a story.
               <br />
@@ -823,11 +823,11 @@ export default function App() {
       window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', hash);
-    window.addEventListener('vault-change', refresh);
+    window.addEventListener('inventory-change', refresh);
     window.addEventListener('online', ready);
     return () => {
       window.removeEventListener('hashchange', hash);
-      window.removeEventListener('vault-change', refresh);
+      window.removeEventListener('inventory-change', refresh);
       window.removeEventListener('online', ready);
     };
   }, []);
@@ -861,7 +861,7 @@ export default function App() {
     i = data?.items.find((i) => i.id === key);
   let screen;
   if (!data)
-    screen = <Empty title="Opening your Homevault…">Loading records from this device.</Empty>;
+    screen = <Empty title="Opening Casa Central…">Loading records from this device.</Empty>;
   else if (kind === 'new' || (kind === 'edit-property' && p))
     screen = <PropertyForm key={key ?? 'new'} data={data} property={p} run={run} />;
   else if (kind === 'property' && p)
@@ -931,12 +931,12 @@ export default function App() {
             <div id="top-actions" />
           ) : (
             <>
-              <a href="#/" aria-label="Jigsaw Homevault home">
+              <a href="#/" aria-label="Casa Central home">
                 <span className="brand-mark">
                   <House size={21} />
                 </span>
                 <span>
-                  jigsaw<span className="brand-light"> / homevault</span>
+                  Casa<span className="brand-light"> Central</span>
                 </span>
               </a>
               {kind === 'property' && p ? (

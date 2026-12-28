@@ -8,7 +8,7 @@ export async function snapshot(page: Page): Promise<Inventory> {
   return page.evaluate(
     () =>
       new Promise<Inventory>((resolve, reject) => {
-        const request = indexedDB.open('jigsaw-homevault');
+        const request = indexedDB.open('casa-central');
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;

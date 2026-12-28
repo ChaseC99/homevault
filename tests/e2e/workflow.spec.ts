@@ -294,7 +294,7 @@ test('live photos persist before sorting, zoom crops saved images, and no empty 
   expect((await snapshot(page)).items).toHaveLength(0);
   const dimensions = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const r = indexedDB.open('jigsaw-homevault');
+      const r = indexedDB.open('casa-central');
       r.onsuccess = () => resolve(r.result);
     });
     const inventory = await new Promise<any>((resolve) => {

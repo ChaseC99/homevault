@@ -149,7 +149,7 @@ test('failed creation and saves retain photos and draft work; invalid input bloc
   await expect(grid(page)).toHaveCount(0);
   expect((await snapshot(page)).items[0].notes).toBe('');
   await page.getByRole('button', { name: 'Dismiss error', exact: true }).click();
-  await page.getByRole('link', { name: 'Jigsaw Homevault home' }).click();
+  await page.getByRole('link', { name: 'Casa Central home' }).click();
   await expect(page.getByRole('alert')).toContainText('Storage is full');
   await expect(page).toHaveURL(/#\/sort\/[^?]+\?item=/);
   await restoreWrites(page);

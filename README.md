@@ -10,7 +10,7 @@ The [storage design](IOS_TRANSITION.md#local-storage) uses a local SwiftData sto
 
 ## Web prototype
 
-The existing progressive web app (PWA) remains runnable separately. It keeps its existing branding, local storage and deployment address during the transition. The instructions below apply to the web prototype.
+The Casa Central progressive web app (PWA) runs separately from the native app. It stores inventory in the browser’s `casa-central` IndexedDB database. The renamed prototype starts empty and leaves earlier test data in its original database.
 
 ### Run
 
@@ -42,7 +42,7 @@ Updates also download in the background while online, with checks on launch, whe
 
 ### GitHub Pages
 
-The deployment workflow is `.github/workflows/deploy.yml`. For `ChaseC99/homevault`, the default site address is **https://chasec99.github.io/homevault/**.
+The [deployment workflow](.github/workflows/deploy.yml) publishes [ChaseC99/casa-central](https://github.com/ChaseC99/casa-central) at the configured Pages path `chase.link/casa-central/`. The default GitHub Pages URL is **https://chasec99.github.io/casa-central/**.
 
 1. Push this project, including `public/`, `package-lock.json`, and `.github/`, to the repository's `main` branch. The bundled OCR model, WASM files, PDF assets, icons, and report fonts are required; generated `dist/` and `node_modules/` stay out of Git.
 2. In the repository's **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
@@ -55,12 +55,12 @@ For a local check at the same subpath (macOS/Linux):
 ```sh
 npm ci
 npm test
-BASE_PATH=/homevault/ npm run build
-BASE_PATH=/homevault/ npm run test:e2e
-BASE_PATH=/homevault/ npm run preview
+BASE_PATH=/casa-central/ npm run build
+BASE_PATH=/casa-central/ npm run test:e2e
+BASE_PATH=/casa-central/ npm run preview
 ```
 
-Open **http://127.0.0.1:4173/homevault/**. Use the same `BASE_PATH` for the build, browser tests, and preview. Without it, all three use `/`. For another static host, set `BASE_PATH` to its URL path with leading/trailing slashes. The app uses hash navigation, so Pages does not need a custom 404 redirect.
+Open **http://127.0.0.1:4173/casa-central/**. Use the same `BASE_PATH` for the build, browser tests, and preview. Without it, all three use `/`. For another static host, set `BASE_PATH` to its URL path with leading/trailing slashes. The app uses hash navigation, so Pages does not need a custom 404 redirect.
 
 The manifest launches within the configured path; its default identity comes from that launch URL. The service worker resolves assets from its own directory and only removes old caches for that app path. Runtime asset URLs use Vite's `BASE_URL`; see the [Vite base-path guidance](https://vite.dev/guide/build.html#public-base-path) and [Pages deployment guide](https://vite.dev/guide/static-deploy.html#github-pages).
 

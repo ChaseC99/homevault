@@ -9,7 +9,7 @@ async function seed(page: Page) {
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('jigsaw-homevault');
+        const request = indexedDB.open('casa-central');
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;
@@ -59,7 +59,7 @@ async function seed(page: Page) {
           };
           tx.oncomplete = () => {
             db.close();
-            window.dispatchEvent(new Event('vault-change'));
+            window.dispatchEvent(new Event('inventory-change'));
             resolve();
           };
         };
@@ -72,7 +72,7 @@ async function populate(page: Page) {
   await page.evaluate(
     (bytes) =>
       new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('jigsaw-homevault');
+        const request = indexedDB.open('casa-central');
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;
@@ -141,7 +141,7 @@ async function populate(page: Page) {
           };
           tx.oncomplete = () => {
             db.close();
-            window.dispatchEvent(new Event('vault-change'));
+            window.dispatchEvent(new Event('inventory-change'));
             resolve();
           };
         };
@@ -253,7 +253,7 @@ async function inventoryState(page: Page) {
   return page.evaluate(
     () =>
       new Promise<any>((resolve, reject) => {
-        const request = indexedDB.open('jigsaw-homevault');
+        const request = indexedDB.open('casa-central');
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;
@@ -357,7 +357,7 @@ test('moving an item saves its draft and attachments together, and failures leav
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('jigsaw-homevault');
+        const request = indexedDB.open('casa-central');
         request.onsuccess = () => {
           const db = request.result;
           const tx = db.transaction('state', 'readwrite');

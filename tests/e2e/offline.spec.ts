@@ -109,7 +109,7 @@ const release = (page: Page) => page.locator('meta[name="test-release"]');
 async function inventory(page: Page) {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open('jigsaw-homevault');
+      const request = indexedDB.open('casa-central');
       request.onsuccess = () => resolve(request.result);
     });
     const state = await new Promise<unknown>((resolve) => {
@@ -299,9 +299,9 @@ test('installation respects the deployment path and repairs missing offline asse
     if (!r.ok()) failed.push(`${r.status()} ${r.url()}`);
   });
   // Seed a previous version and a neighboring app before this worker installs.
-  const cachePrefix = `homevault:${new URL(baseURL!).pathname}:`;
+  const cachePrefix = `casa-central:${new URL(baseURL!).pathname}:`;
   const oldCache = `${cachePrefix}previous-version`;
-  const otherCache = 'homevault:/another-app/:keep';
+  const otherCache = 'casa-central:/another-app/:keep';
   await page.goto('manifest.webmanifest');
   await page.evaluate(
     async ({ oldCache, otherCache }) => {
@@ -321,6 +321,9 @@ test('installation respects the deployment path and repairs missing offline asse
   const response = await request.get(manifestURL);
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
+  await expect(page).toHaveTitle('Casa Central');
+  expect(manifest.name).toBe('Casa Central');
+  expect(manifest.short_name).toBe('Casa Central');
   const startURL = new URL(manifest.start_url, manifestURL).href;
   expect(startURL).toBe(baseURL);
   expect(new URL(manifest.scope, manifestURL).href).toBe(baseURL);

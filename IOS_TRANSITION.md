@@ -83,7 +83,7 @@ Retire the web-specific installation, cache checks, update prompts and storage p
 
 Use **Casa Central** for the app’s display name, permission prompts and TestFlight materials. Create the universal project at `ios/CasaCentral.xcodeproj` with `CasaCentral` as the target, scheme and Swift module. Add `CasaCentralTests` and `CasaCentralUITests`. Group code by workflow and share domain rules, storage, capture, recognition and report generation across layouts.
 
-Keep the [web prototype](README.md#web-prototype) runnable with its existing branding, storage keys and URL during the pilot. The local project folder is `casa-central`. The GitHub repository and [Pages workflow](.github/workflows/deploy.yml) stay in place. Every push to `main` currently deploys the web app.
+Keep the [Casa Central web prototype](README.md#web-prototype) runnable during the pilot. The local folder and GitHub repository are both named `casa-central`. The [Pages workflow](.github/workflows/deploy.yml) deploys the web app to `/casa-central/` on each push to `main`.
 
 | Area | Proposed implementation | Check before relying on it |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Casa Central · Web prototype validation — November 26, 2026
 
-These results cover the web prototype at the paths tested. See the [iOS transition plan](IOS_TRANSITION.md#validation-and-rollout) for the separate iPhone and iPad checks.
+These results cover the web prototype before the repository rename. For the current `/casa-central/` path, follow the [GitHub Pages instructions](README.md#github-pages). See the [iOS transition plan](IOS_TRANSITION.md#validation-and-rollout) for the separate iPhone and iPad checks.
 
 The implementation is complete for the agreed PWA prototype scope. The production preview is served at `http://127.0.0.1:4173` while the local preview process is running.
 
@@ -37,7 +37,7 @@ The build retains its existing large-bundle warning. No deployment was performed
 
 ## Settings update checks and version display
 
-Passed **27 unit/integration tests**, the production build at `/homevault/`, and all **19 Chromium scenarios** (18 in the full run, then the offline OCR/PDF workflow after narrowing its saved-message locator for the additional update status).
+Passed **27 unit/integration tests**, the production build at the original Pages path, and all **19 Chromium scenarios** (18 in the full run, then the offline OCR/PDF workflow after narrowing its saved-message locator for the additional update status).
 
 - Settings shows the release version, build commit, and build time embedded in the running app. Local changes are marked `-modified`; GitHub builds use the deployed commit SHA.
 - Check for updates reports checking, downloading, current, ready to restart, and failure/retry states. The two-release server fixture holds the update script and asset download separately to verify the progress states. Offline checks and failed downloads cannot report the app as current; retry can recover.
@@ -50,7 +50,7 @@ Tests run locally only. GitHub Actions installs dependencies, refreshes bundled 
 
 Consolidated 27 browser scenarios in six files into 18 scenarios in four files, with shared creation, import, inventory-reading, and storage-failure helpers. Removed duplicate grouping, editing, navigation, and quota-failure journeys, exact spacing/color checks, and screenshots that were never compared. Kept persistence/rollback, destructive-action confirmation, OCR and receipt previews, PDF export, camera failure/retry, deployment paths, offline cache repair, and update recovery. The unit suite has 27 cases after merging the empty-inventory readiness assertion into the existing readiness test.
 
-Local verification passed: 27 unit/integration tests, the production build with `BASE_PATH=/homevault/`, and all 18 retained Chromium scenarios at that subpath (16 in the full run, then the two corrected receipt/PDF scenarios in a targeted rerun). Test sources also passed strict TypeScript checking and formatting checks. Physical-device limits below still apply. The build retains its existing large-bundle warning.
+Local verification passed: 27 unit/integration tests, the production build with the original Pages path, and all 18 retained Chromium scenarios at that subpath (16 in the full run, then the two corrected receipt/PDF scenarios in a targeted rerun). Test sources also passed strict TypeScript checking and formatting checks. Physical-device limits below still apply. The build retains its existing large-bundle warning.
 
 ## Room design revision
 
@@ -132,7 +132,7 @@ Additional screenshots: `artifacts/room-reference-empty.png`, `artifacts/room-re
 
 ## Earlier GitHub Pages readiness
 
-- Built with `BASE_PATH=/homevault/` and passed all **11 unit/integration tests** and **8 Chromium browser scenarios** in an isolated copy, including offline image/PDF OCR and report export. The separate copy prevented concurrent local builds from replacing the deployment-path build during tests.
+- Built with the original Pages path and passed all **11 unit/integration tests** and **8 Chromium browser scenarios** in an isolated copy, including offline image/PDF OCR and report export. The separate copy prevented concurrent local builds from replacing the deployment-path build during tests.
 - Built with the default `/` base and passed the installation/offline deployment scenario there as well.
 - Verified manifest launch/scope, app icons, service-worker scope, and all precached URLs stay within the deployment path. An old app cache is removed on activation while a neighboring app's cache is preserved. Offline hash-route navigation and reload both work.
 - The GitHub Actions workflow parses as YAML and builds/tests before uploading `dist/`. It derives `BASE_PATH` from Pages configuration. These results cover local validation; GitHub-hosted execution and the live HTTPS site are checked separately after pushing.

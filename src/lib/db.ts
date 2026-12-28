@@ -1,12 +1,12 @@
 import { openDB, type DBSchema } from 'idb';
 import { emptyInventory, type Inventory, type Asset } from './model';
-interface VaultDB extends DBSchema {
+interface InventoryDB extends DBSchema {
   state: { key: string; value: Inventory };
   assets: { key: string; value: Asset };
 }
-let connection: ReturnType<typeof openDB<VaultDB>> | undefined;
+let connection: ReturnType<typeof openDB<InventoryDB>> | undefined;
 const database = () =>
-  (connection ??= openDB<VaultDB>('jigsaw-homevault', 1, {
+  (connection ??= openDB<InventoryDB>('casa-central', 1, {
     upgrade(db) {
       db.createObjectStore('state');
       db.createObjectStore('assets', { keyPath: 'id' });
@@ -42,7 +42,7 @@ async function commit(change: (data: Inventory) => void, assets: Asset[], remove
     for (const asset of assets) await tx.objectStore('assets').put(asset);
     await tx.objectStore('state').put(data, 'inventory');
     await tx.done;
-    window.dispatchEvent(new Event('vault-change'));
+    window.dispatchEvent(new Event('inventory-change'));
     return data;
   } catch (e) {
     try {

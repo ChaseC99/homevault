@@ -1,6 +1,6 @@
 {
-  "name": "Jigsaw Homevault",
-  "short_name": "Homevault",
+  "name": "Casa Central",
+  "short_name": "Casa Central",
   "description": "Private home inventories, on your device.",
   "start_url": "./",
   "scope": "./",

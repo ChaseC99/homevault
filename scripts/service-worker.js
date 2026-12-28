@@ -1,7 +1,7 @@
 // build-sw.mjs supplies the version and file list. Resolve URLs from the worker's
-// directory so the same code works at /, /homevault/, or another repository path.
+// directory so the same code works at /, /casa-central/, or another repository path.
 const BASE = new URL('./', self.location.href);
-const CACHE_PREFIX = `homevault:${BASE.pathname}:`;
+const CACHE_PREFIX = `casa-central:${BASE.pathname}:`;
 const VERSION = CACHE_PREFIX + '__BUILD_VERSION__';
 const FILES = __PRECACHE_FILES__.map((path) => new URL(path, BASE).href);
 const INDEX = new URL('index.html', BASE).href;

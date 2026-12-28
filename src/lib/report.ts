@@ -542,7 +542,7 @@ export async function generateReport(
   });
   doc.setTitle(`${property.name} — Personal property inventory`);
   doc.setAuthor(
-    [data.organizer.name, data.organizer.business].filter(Boolean).join(', ') || 'Jigsaw Homevault',
+    [data.organizer.name, data.organizer.business].filter(Boolean).join(', ') || 'Casa Central',
   );
   doc.setSubject('Documented personal property; purchase price per unit × quantity');
   return new Blob([(await doc.save()) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
