@@ -172,9 +172,8 @@ private struct ReportControls: View {
                             generated ? (stale ? "Update PDF" : "View PDF") : "Generate PDF",
                             systemImage: "doc.richtext"
                         )
-                        .foregroundStyle(Color(uiColor: .systemBackground))
                         .frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(items.isEmpty)
+                    }.buttonStyle(AccentButtonStyle()).controlSize(.large).disabled(items.isEmpty)
                 }
             }
             .padding().background(.bar)

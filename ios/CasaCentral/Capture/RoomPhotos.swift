@@ -39,10 +39,9 @@ struct RoomHeader: View {
                     Image(systemName: "camera.fill")
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(uiColor: .systemBackground))
                 .frame(minWidth: 24, minHeight: 30)
             }
-            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            .buttonStyle(AccentButtonStyle()).buttonBorderShape(.capsule)
             .accessibilityLabel("Add Items")
         }
         .padding(.leading, 5)
@@ -165,7 +164,7 @@ struct RoomPhotos: View {
                             try storage.write { room.coverID = selected.asset?.id }
                         } catch { self.error = error.localizedDescription }
                     }
-                    .buttonStyle(.borderedProminent).disabled(isCover || selected.asset == nil)
+                    .buttonStyle(AccentButtonStyle()).disabled(isCover || selected.asset == nil)
                 }
             }
             AddRoomPhoto(room: room, importing: $importing, capture: $capture) {

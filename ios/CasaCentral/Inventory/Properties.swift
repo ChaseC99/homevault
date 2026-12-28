@@ -310,7 +310,7 @@ struct RoomForm: View {
                     } label: {
                         Text(plans.count == 1 ? "Add 1 Room" : "Add \(plans.count) Rooms").frame(
                             maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(plans.isEmpty)
+                    }.buttonStyle(AccentButtonStyle()).controlSize(.large).disabled(plans.isEmpty)
                 }.padding().background(.bar)
             }
             .navigationTitle("Add Rooms")
@@ -340,8 +340,9 @@ private struct RoomTile: View {
                     Spacer(minLength: 2)
                     if added > 0 {
                         Label("\(added)", systemImage: "checkmark")
+                            .foregroundStyle(Color(uiColor: .systemBackground))
                             .font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(.tint.opacity(0.14), in: Capsule())
+                            .background(.tint, in: Capsule())
                     } else {
                         Image(systemName: "plus").font(.caption)
                     }

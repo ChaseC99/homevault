@@ -117,7 +117,7 @@ struct AssignPhotos: View {
                 } label: {
                     Text("Create Item").fontWeight(.semibold).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(AccentButtonStyle()).controlSize(.large)
                 .disabled(name.trimmed.isEmpty || selected.isEmpty)
                 if !room.items.isEmpty {
                     NavigationLink(value: RoomDestination.existing(selected)) {
@@ -280,7 +280,10 @@ struct PhotoChoices: View {
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: included ? "checkmark.circle.fill" : "plus.circle.fill")
                             .font(.title2).symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, included ? Color.accentColor : .black.opacity(0.6))
+                            .foregroundStyle(
+                                included ? Color(uiColor: .systemBackground) : .white,
+                                included ? Color.accentColor : .black.opacity(0.6)
+                            )
                             .padding(5)
                     }
                     .overlay {

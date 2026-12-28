@@ -109,7 +109,7 @@ struct PropertyPicker: View {
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(AccentButtonStyle())
             .controlSize(.large)
             .padding()
             .keyboardShortcut("n")

@@ -1,6 +1,21 @@
 import SwiftData
 import SwiftUI
 
+struct AccentButtonStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            if isEnabled {
+                configuration.label.foregroundStyle(Color(uiColor: .systemBackground))
+            } else {
+                configuration.label
+            }
+        }
+        .buttonStyle(.borderedProminent)
+    }
+}
+
 struct ContentView: View {
     var body: some View {
         PropertiesView()
@@ -64,7 +79,7 @@ private struct PropertiesView: View {
                         )
                     } actions: {
                         Button("Add Property", systemImage: "plus") { adding = true }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(AccentButtonStyle())
                     }
                     .navigationTitle("Properties")
                     .safeAreaInset(edge: .bottom, spacing: 0) {

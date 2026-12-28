@@ -124,7 +124,7 @@ struct ItemEditor: View {
                 } label: {
                     Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(AccentButtonStyle())
                 .controlSize(.large)
                 .padding(.horizontal, 20).padding(.vertical, 10)
                 .background(.bar)
@@ -174,7 +174,7 @@ struct ItemEditor: View {
                             }
                             inspect = nil
                         }
-                    }.buttonStyle(.borderedProminent).disabled(item.cover?.id == asset.id)
+                    }.buttonStyle(AccentButtonStyle()).disabled(item.cover?.id == asset.id)
                 }.padding()
             }
         }
