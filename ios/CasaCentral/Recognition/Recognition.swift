@@ -101,18 +101,27 @@ struct ReceiptFields {
     private static func transactionDate(_ lines: [String]) -> String? {
         // Keep month-first for ambiguous US dates. Malaysian receipts use day/month/year.
         let dayFirst = lines.contains { $0.matches(#"(?i)\b(?:malaysia|sdn\.?\s+bhd|MYR)\b|\bRM(?=\d|\b)"#) }
+        // Shipping and card settlement can happen days after an order. Never substitute
+        // those dates for an unreadable purchase date, even during the PDF lookahead.
+        let unrelatedDate = #"""
+            (?ix)\b(?:
+            due\s+date|date\s+due|expir\w*|valid\s+until|return\s+(?:by|date)|shipped|ship\s+date|
+            (?:delivery|arrival|print)\s+date|printed|gmail|outlook|card\s+transactions?|card\s+charged|charged\s+on
+            )\b
+            """#
         var labeled: String?
         var timestamp: String?
         var fallback: String?
         for (index, line) in lines.enumerated() {
-            guard !line.matches(#"(?i)\b(due date|date due|expires?|expiry|expiration|valid until|return by|return date|shipped|ship date|delivery date|arrival date|print date|printed|gmail|outlook)\b"#)
-            else { continue }
+            guard !line.matches(unrelatedDate) else { continue }
             let purchase = !line.matches(#"(?i)\bitems? purchased\b"#)
                 && line.matches(#"(?i)\b((?:purchase|transaction|receipt|order|invoice|sale) date|date (?:placed|purchased)|order placed|purchased)\b"#)
             if purchase {
                 // PDFKit sometimes returns the labels first, then the order ID and date.
                 for entry in lines[index...].prefix(4) {
-                    if entry.matches(#"(?i)\b(arriv\w*|deliver\w*|ship\w*|due|return|expir\w*|print\w*|gmail|outlook)\b"#) { break }
+                    if entry.matches(unrelatedDate) || entry.matches(#"(?i)\b(arriv\w*|deliver\w*|ship\w*|due|return)\b"#) {
+                        break
+                    }
                     if let date = purchaseDate(entry, dayFirst: dayFirst) { return date }
                 }
             }

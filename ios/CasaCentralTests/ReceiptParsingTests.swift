@@ -69,6 +69,8 @@ struct ReceiptParsingTests {
         #expect(ReceiptFields("Sent: 1/25/25\nOrder Placed\nMembership Number\n123456\nJan 20, 2025").date == "2025-01-20")
         #expect(ReceiptFields("Order date:\nPrinted on April 1, 2025").date == nil)
         #expect(ReceiptFields("Order date:\nShipped on April 1, 2025").date == nil)
+        let incomplete = "Order placed: May 12, 202\nShipped on May 13, 2025\nCredit Card transactions Visa: May 13, 2025"
+        #expect(ReceiptFields(incomplete).date == nil)
         #expect(ReceiptFields("06/24/24\n04/03/23 17:15:23\nReturn by 05/03/23").date == "2023-04-03")
     }
 
