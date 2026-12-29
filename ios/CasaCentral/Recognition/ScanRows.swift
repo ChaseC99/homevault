@@ -73,7 +73,7 @@ struct ScanSuggestion: View {
     }
 }
 
-private struct ReceiptTextSuggestion: View {
+struct ScanTextSuggestion: View {
     let action: LocalizedStringKey
     let undoLabel: LocalizedStringKey
     let suggestion: String
@@ -166,12 +166,12 @@ struct ReceiptRow: View {
                 Text(link.recognitionError).font(.caption).foregroundStyle(.secondary)
             }
             if let store = fields.store {
-                ReceiptTextSuggestion(
+                ScanTextSuggestion(
                     action: "Set store", undoLabel: "Undo store change", suggestion: store, current: $draft.store)
                     .id(store)
             }
             if let date = fields.date, let decoded = CalendarField.decode(date) {
-                ReceiptTextSuggestion(
+                ScanTextSuggestion(
                     action: "Set date", undoLabel: "Undo date change", suggestion: date,
                     displayValue: decoded.formatted(date: .abbreviated, time: .omitted), current: $draft.purchased)
                     .id(date)

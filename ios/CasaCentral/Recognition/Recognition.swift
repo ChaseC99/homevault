@@ -389,20 +389,12 @@ struct ReceiptFields {
     }
 
     static func serial(_ text: String) -> String? {
-        if let code = text.groups(
-            #"(?i)\b(?:serial(?:\s*(?:number|no\.?))?|s\s*/\s*n|sn)\s*[:#-]?\s*([A-Z0-9][A-Z0-9._/-]{2,})"#
-        ).first?.last, code.matches("[0-9]") {
-            return code
-        }
-        guard !text.matches(#"(?i)\b(?:model|m/n|sku|part|brand|manufacturer)\b"#) else { return nil }
-        let candidates = text.components(separatedBy: .whitespacesAndNewlines)
-            .filter { $0.matches("(?i)^[A-Z0-9][A-Z0-9_-]{4,}$") && $0.matches("[0-9]") }
-        return candidates.count == 1 ? candidates.first : nil
+        ProductFieldsScan(text).serial
     }
 }
 
 extension String {
-    fileprivate func matches(_ pattern: String) -> Bool { range(of: pattern, options: .regularExpression) != nil }
+    func matches(_ pattern: String) -> Bool { range(of: pattern, options: .regularExpression) != nil }
     fileprivate func groups(_ pattern: String) -> [[String]] {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         return regex.matches(in: self, range: NSRange(startIndex..., in: self)).map { match in
@@ -417,7 +409,7 @@ enum Recognition {
     private static func receiptText(
         _ observations: [RecognizedTextObservation], request: RecognizeTextRequest, image: () -> CIImage?
     ) async throws -> String {
-        let original = ReceiptLayout.text(observations)
+        let original = TextLayout.text(observations)
         let area = observations.reduce(CGRect.null) { $0.union($1.boundingBox.cgRect) }
         guard observations.count >= 5, area.width * area.height < 0.45 else { return original }
         let first = ReceiptFields(original)
@@ -432,7 +424,7 @@ enum Recognition {
             try Task.checkCancellation()
             return original
         }
-        let focused = ReceiptLayout.text(retry)
+        let focused = TextLayout.text(retry)
         let second = ReceiptFields(focused)
         guard first.store == nil || first.store?.lowercased() == second.store?.lowercased(),
             first.date == nil || first.date == second.date,
@@ -456,23 +448,39 @@ enum Recognition {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    static func read(_ data: Data, pdf: Bool, groupReceiptRows: Bool = true) async throws -> String {
+    // Enlarge small label photos before Vision tries to separate closely printed characters.
+    // Keep full-size camera photos on the original path and bound the size of the render.
+    private static func smallLabel(_ data: Data) -> CGImage? {
+        guard let input = CIImage(data: data, options: [.applyOrientationProperty: true]) else { return nil }
+        let short = min(input.extent.width, input.extent.height)
+        let long = max(input.extent.width, input.extent.height)
+        guard short > 0, long < 1800, long <= 800 || long / short >= 3 else { return nil }
+        let frame = input.applyingFilter("CILanczosScaleTransform", parameters: [
+            "inputScale": min(4, 1800 / long), "inputAspectRatio": 1,
+        ])
+        return CIContext().createCGImage(frame, from: frame.extent)
+    }
+
+    static func read(_ data: Data, pdf: Bool, productLabel: Bool = false) async throws -> String {
         let task = Task.detached(priority: .userInitiated) {
             var request = RecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
             if !pdf {
-                if groupReceiptRows, let frame = webPFrame(data) {
+                if productLabel {
+                    if let frame = smallLabel(data) {
+                        return TextLayout.text(try await request.perform(on: frame), productLabel: true)
+                    }
+                    return TextLayout.text(try await request.perform(on: data), productLabel: true)
+                }
+                if let frame = webPFrame(data) {
                     let observations = try await request.perform(on: frame)
                     return try await receiptText(observations, request: request) { CIImage(cgImage: frame) }
                 }
                 let observations = try await request.perform(on: data)
-                if groupReceiptRows {
-                    return try await receiptText(observations, request: request) {
-                        CIImage(data: data, options: [.applyOrientationProperty: true])
-                    }
+                return try await receiptText(observations, request: request) {
+                    CIImage(data: data, options: [.applyOrientationProperty: true])
                 }
-                return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
             }
             guard let document = PDFDocument(data: data), !document.isLocked else {
                 throw InventoryError("Unable to read this PDF. Replace the attachment or retry.")
@@ -499,27 +507,5 @@ enum Recognition {
         } onCancel: {
             task.cancel()
         }
-    }
-}
-
-/// Only offer labeled product details. A model code alone isn't a serial number.
-struct ProductFieldsScan {
-    let serial: String?
-    let model: String?
-    let brand: String?
-
-    init(_ text: String) {
-        let fields = text.groups(
-            #"(?i)\b(brand|manufacturer|make|model(?:\s+(?:name|number|no\.?))?|m\/n|serial(?:\s+(?:number|no\.?))?|s\s*/\s*n|sn|sku|part\s*(?:no\.?|number))\s*[:#-]?\s*(.+?)(?=[\r\n]|\s+(?:brand|manufacturer|make|model|m/n|serial|s\s*/\s*n|sn|sku|part|made in)\b|$)"#
-        )
-        func value(_ labels: String) -> String? {
-            guard let match = fields.first(where: { $0[1].matches(labels) }) else { return nil }
-            let value = match[2].trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ",;|")))
-            guard (2...80).contains(value.count), value.matches("[a-zA-Z0-9]") else { return nil }
-            return value
-        }
-        model = value(#"(?i)^(model|m/n)"#)
-        brand = value(#"(?i)^(brand|manufacturer|make)"#)
-        serial = ReceiptFields.serial(text)
     }
 }

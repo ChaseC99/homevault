@@ -1,0 +1,617 @@
+[
+  {
+    "file": "label-appliance-01.jpg",
+    "split": "development",
+    "brand": "Samsung",
+    "model": "DW60R2014US",
+    "serial": "B089G8DNC00295B",
+    "url": "https://es.nvenergy.com/publish/content/dam/nvenergy/images/save-with-powershift/retail-appliances-and-products/Appliance-Serial-Tag.pdf",
+    "page": 6,
+    "offset": 424875,
+    "length": 43133,
+    "sourceSHA256": "f7c9046531ec45b9ae2f115be5ef794228c294e9caf22cd24653c38a751ff01a",
+    "sha256": "e955cfb3f26c2db13c46cbe05ee18d244eb527fc2c3fd89feb6f3b36629bfb16"
+  },
+  {
+    "file": "label-appliance-02.jpg",
+    "split": "development",
+    "brand": "Whirlpool",
+    "model": "WTW5000DW1",
+    "serial": "C60842986",
+    "url": "https://es.nvenergy.com/publish/content/dam/nvenergy/images/save-with-powershift/retail-appliances-and-products/Appliance-Serial-Tag.pdf",
+    "page": 6,
+    "offset": 468183,
+    "length": 44188,
+    "sourceSHA256": "f7c9046531ec45b9ae2f115be5ef794228c294e9caf22cd24653c38a751ff01a",
+    "sha256": "09a275988ec022210fa2cdf2e70d2f9bf01d2803a33db5f3337957b3e94ebf3a"
+  },
+  {
+    "file": "label-appliance-03.jpg",
+    "split": "development",
+    "brand": "Kenmore",
+    "model": "110.76922501",
+    "serial": "MT0301329",
+    "url": "https://es.nvenergy.com/publish/content/dam/nvenergy/images/save-with-powershift/retail-appliances-and-products/Appliance-Serial-Tag.pdf",
+    "page": 6,
+    "offset": 512546,
+    "length": 15511,
+    "sourceSHA256": "f7c9046531ec45b9ae2f115be5ef794228c294e9caf22cd24653c38a751ff01a",
+    "sha256": "cd39c8e163a0cade7e6636527a26cb754bf38280ec6e9f193081c91e3c0a952d"
+  },
+  {
+    "file": "label-appliance-04.jpg",
+    "split": "development",
+    "brand": "GE",
+    "model": "TBX22PAYARBB",
+    "serial": "ZR525322",
+    "url": "https://es.nvenergy.com/publish/content/dam/nvenergy/images/save-with-powershift/retail-appliances-and-products/Appliance-Serial-Tag.pdf",
+    "page": 6,
+    "offset": 528232,
+    "length": 31510,
+    "sourceSHA256": "f7c9046531ec45b9ae2f115be5ef794228c294e9caf22cd24653c38a751ff01a",
+    "sha256": "65a3330e637b8196b2c40541481baf77f2a4aca2c0340cb3560933f472a8367a"
+  },
+  {
+    "file": "label-tool-05.webp",
+    "split": "development",
+    "brand": "DeWalt",
+    "model": "DCF887",
+    "serial": "015044",
+    "guide": "https://www.dewalt.com/en-us/support/how-do-i-find-model-and-serial-numbers-my-tool",
+    "url": "https://www.dewalt.com/_next/image?url=https%3A%2F%2Fbynder.sbdinc.com%2Ftransform%2F76228891-d44d-4b5b-acb5-78dc61b37596%2FDW_Registration-Tool-Serial-Number_GEC3%3Fio%3Dtransform%253Afill%252Cwidth%253A1680%252Cheight%253A945%26format%3Dwebp%26quality%3D75&w=1680&q=75",
+    "sha256": "d1411d6af2ccfd98d4271068252255b6dfd6b5b9c377afd9460bccd558f02714"
+  },
+  {
+    "file": "label-tool-06.webp",
+    "split": "development",
+    "brand": "DeWalt",
+    "model": "DW625E",
+    "serial": null,
+    "guide": "https://www.dewalt.com/en-us/support/how-do-i-find-model-and-serial-numbers-my-tool",
+    "url": "https://www.dewalt.com/_next/image?url=https%3A%2F%2Fbynder.sbdinc.com%2Ftransform%2F2a2e01fc-e454-4b65-84b7-3de11ba1b9d4%2FDW_Registration-Tool-Serial-Number_GEC1%3Fio%3Dtransform%253Afit%252Cwidth%253A1680%26format%3Dwebp%26quality%3D75&w=1680&q=75",
+    "sha256": "6adb8c5db73c84f811dfc85255221ec1d2f31b8d434ea875cfcfeb418f7eab44"
+  },
+  {
+    "file": "label-tool-07.webp",
+    "split": "development",
+    "brand": "DeWalt",
+    "model": "DCD777",
+    "serial": "008161",
+    "guide": "https://www.dewalt.com/en-us/support/how-do-i-find-model-and-serial-numbers-my-tool",
+    "url": "https://www.dewalt.com/_next/image?url=https%3A%2F%2Fbynder.sbdinc.com%2Ftransform%2F76292a8e-a696-4ef4-9e08-7a666cdeb0a5%2FDW_Registration-Tool-Serial-Number_GEC5%3Fio%3Dtransform%253Afit%252Cwidth%253A1680%26format%3Dwebp%26quality%3D75&w=1680&q=75",
+    "sha256": "0e07095d8584a72fff50517a0bbf0bc29e33b8244e81ce1516f91e5a50bf4107"
+  },
+  {
+    "file": "label-outdoor-08.jpg",
+    "split": "development",
+    "brand": "Echo",
+    "model": "CS-590",
+    "serial": "C25812082467",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Echo-Chainsaw.webp?v=1735327353&width=800",
+    "sha256": "7eca6d61f6b751f22256d8cc37709364535dcae2ec3a7bbcd856c1356d0b8c9b"
+  },
+  {
+    "file": "label-outdoor-09.jpg",
+    "split": "development",
+    "brand": "Honda",
+    "model": "HRR216K10VKAA",
+    "serial": "MZCG-1179183",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Honda_1.webp?v=1735327503&width=800",
+    "sha256": "c844c157c2a0d3e7d1e00c57adfd062804a5eed399230a1ee4271f5c4810c371"
+  },
+  {
+    "file": "label-outdoor-10.jpg",
+    "split": "development",
+    "brand": "Hustler",
+    "model": "937748",
+    "serial": "18010692",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Raptor.webp?v=1735327957&width=800",
+    "sha256": "9abe7eb0691e5900f593e1a7911d7ec625af1df8b335a0ce611ebd16ee0b9f57"
+  },
+  {
+    "file": "label-outdoor-11.jpg",
+    "split": "development",
+    "brand": "Kawasaki",
+    "model": "FR651V-AS38-R",
+    "serial": "FR651VD78502",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Kawasaki-FR.webp?v=1735328213&width=800",
+    "sha256": "2e4480ebc979050ccf49637ee06795c1f880462cf55bba3107b53882575754a4"
+  },
+  {
+    "file": "label-outdoor-12.jpg",
+    "split": "development",
+    "brand": "Kawasaki",
+    "model": "FS481V-ES06-R",
+    "serial": "FS481VC27619",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Kawasaki-FS.webp?v=1735328518&width=800",
+    "sha256": "3640780ef36d1218d1c81e28fe5b8e3c60171a7c789a9ae3d388bde4f1ec65fc"
+  },
+  {
+    "file": "label-outdoor-13.jpg",
+    "split": "development",
+    "brand": "Kawasaki",
+    "model": "FX850V-ES12-R",
+    "serial": "FX850VB11383",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Kawasaki-FX.webp?v=1735328627&width=800",
+    "sha256": "d8e6a83be8b9d00eb5de7ad1bdd9f5ec5daa8bc623453ef1ad6f8fa28795a82f"
+  },
+  {
+    "file": "label-outdoor-14.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": "4408311168",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Kohler-WPM.webp?v=1735570605&width=800",
+    "sha256": "7e51830b3c7c428b92138f975587d4decf226ebb50c2327c25071b823f982bb7"
+  },
+  {
+    "file": "label-outdoor-15.jpg",
+    "split": "development",
+    "brand": "Toro",
+    "model": "21200",
+    "serial": "401338694",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/TimeMaster-Model.webp?v=1735571327&width=800",
+    "sha256": "911b42790fc3988414c9a303866f3ab2f0fe6fc2f729c8875de63ac4692b040d"
+  },
+  {
+    "file": "label-outdoor-16.jpg",
+    "split": "development",
+    "brand": "Toro",
+    "model": "74472",
+    "serial": "402205457",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Titan-Model.webp?v=1735571728&width=800",
+    "sha256": "1a6fa84b7b76a393f6b560e3ed736d627c16728ed516b455f60ab2c609c8818f"
+  },
+  {
+    "file": "label-outdoor-17.jpg",
+    "split": "development",
+    "brand": "Toro",
+    "model": "74950",
+    "serial": "402362765",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Toro-Zmaster.webp?v=1735571963&width=800",
+    "sha256": "37bcda476cc0837464f3ee1ead28f88910103b15a427dd9ddbdafbd839ec0fa0"
+  },
+  {
+    "file": "label-outdoor-18.jpg",
+    "split": "development",
+    "brand": "Toro",
+    "model": "30674",
+    "serial": "313000201",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Toro-Grandstand.webp?v=1735572651&width=800",
+    "sha256": "e8d063364a727bd42465fad598daf4cb0be66f3b7d02eb471a4379941dfc8822"
+  },
+  {
+    "file": "label-outdoor-19.jpg",
+    "split": "development",
+    "brand": "Toro",
+    "model": "39934",
+    "serial": "400103665",
+    "guide": "https://themowershop.com/blogs/uncategorized/find-my-model-number/",
+    "url": "https://themowershop.com/cdn/shop/files/Toro-MIDSIZE.webp?v=1735572784&width=800",
+    "sha256": "1ecb6a97fc07b4cb73cacb5746e708d81bc9be019777fa2c16b5f0d44f3ce40c"
+  },
+  {
+    "file": "label-electronics-20.jpg",
+    "split": "development",
+    "brand": "Western Digital",
+    "model": "WD60EFRX-68MYMN1",
+    "serial": "WX31DB44KCRC",
+    "guide": "https://www.data-recovery.de/angaben-festplattenlabel-entschluesselt/",
+    "url": "https://www.data-recovery.de/data-recovery/uploads/nas-festplatte-label-6tb.jpg",
+    "sha256": "0b89c5cb14c4af763e648648b8344c8050d4f1ddce429402523e4d109d5d4478"
+  },
+  {
+    "file": "label-electronics-21.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "GU603HE-0032A11800H",
+    "serial": "M8NRKD01197333X",
+    "url": "https://dlcdnets.asus.com/pub/ASUS/Accessory/Manual/How_to_find_Notebook_Serial_number_model_name_and_90PN.pdf",
+    "page": 2,
+    "offset": 62576,
+    "length": 49743,
+    "sourceSHA256": "47491fddc5d4c6bdcb1d2fff2a29c7a24df346bd5d7b02864dfd7d12693f2253",
+    "sha256": "c78852b9f4650af13b95df48c577315eb9d13cbb457e1c66c1a7445c562d1375"
+  },
+  {
+    "file": "label-hvac-22.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "4TWZ0036A1000AB",
+    "serial": "9322PKE1F",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2019/11/how-can-i-determine-the-age-of-an-american-standard-air-conditioner-or-heat-pump-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AmericanStandardSerial1.jpg",
+    "sha256": "cb35997894dd6ef9d2a07ec76a75e58751d2de39be2664f904470767838597c0"
+  },
+  {
+    "file": "label-hvac-23.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "4A7A5036E1000AC",
+    "serial": "12315L025F",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2019/11/how-can-i-determine-the-age-of-an-american-standard-air-conditioner-or-heat-pump-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AmericanStandardSerial3.jpg",
+    "sha256": "a541d49f5676ba8def7c23eb24471179d7e807458eb0faee6c3e8bca7a109d75"
+  },
+  {
+    "file": "label-hvac-24.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "7A0060A100A0",
+    "serial": "K254PE6CF",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2019/11/how-can-i-determine-the-age-of-an-american-standard-air-conditioner-or-heat-pump-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AmericanStandardAllegianceSerial.jpg",
+    "sha256": "67d3ba7903eaf596a2f132b74268a259c4422cc6ec513446cccf743f815bfd8b"
+  },
+  {
+    "file": "label-hvac-25.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "RHE36A2D",
+    "serial": "0206110806",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2019/3/how-can-i-tell-the-age-of-an-amana-air-conditioner-or-heat-pump-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AmanaSerialOld2.jpg",
+    "sha256": "ad3c3132aa95270913399531d6cfe4ede1b3ca52363c913c0e35ecff823b5503"
+  },
+  {
+    "file": "label-hvac-26.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": "037962003",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/10/how-can-i-tell-the-age-of-a-coleman-or-coleman-evcon-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/ColemanFurnaceSerial.jpg",
+    "sha256": "0ad5b49b74e00b0c836f92aafdb61b851112ff95520ddabd2b58b1d0c656fdd2"
+  },
+  {
+    "file": "label-hvac-27.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "PAC036H1321A",
+    "serial": "A0G6599213",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/10/how-can-i-tell-the-age-of-a-coleman-or-coleman-evcon-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/ColemanSerialNew.jpg",
+    "sha256": "9ab04eb6e474d57dbd6e945fc5ce5136f3d4432c1f36872b5316f345948a5139"
+  },
+  {
+    "file": "label-hvac-28.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": "1504047914",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/7/how-can-tell-the-age-of-a-daikin-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/DaikinSerial.jpg",
+    "sha256": "a5163a0cd9684ee2344d65a36989aa042349628c7a6616106121c9becb92701d"
+  },
+  {
+    "file": "label-hvac-29.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "Q3RA-042K",
+    "serial": "Q3B011001738",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-frigidaire-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/FrigidaireSerial.jpg",
+    "sha256": "2e8138074b1143e9f4947b321434586c13acfa9b2b429307c2422958c738986f"
+  },
+  {
+    "file": "label-hvac-30.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": "1306191764",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/7/how-can-i-tell-the-age-of-a-goodman-heat-pump-or-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/GoodmanCondenserDataPlate2.jpg",
+    "sha256": "691173a0b91dfe6fded498d445e274a2b0dd7f2d969373e0e4698ffe7a3c08f0"
+  },
+  {
+    "file": "label-hvac-31.jpg",
+    "split": "development",
+    "brand": "Haier",
+    "model": "HPRB07XC7",
+    "serial": "07028633",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2022/3/how-do-i-find-the-age-of-a-haier-heat-pump-or-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/HaierSerial.jpg",
+    "sha256": "8381e9ca8f378f6e6da8dc551b27c3955e5b73eaeaaf3b8ae735cdfab1466538"
+  },
+  {
+    "file": "label-hvac-32.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": "L913165867",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-heil-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/HeilSerial2.jpg",
+    "sha256": "d7d6d6e466e33c516a865611d388e98f40e674a9a00ea08d488126a4a0238590"
+  },
+  {
+    "file": "label-water-heater-33.jpg",
+    "split": "development",
+    "brand": "Rheem",
+    "model": "82VH40-2",
+    "serial": "RH0105B39136",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/9/how-do-i-tell-the-age-of-a-rheem-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/RheemWaterHeaterNew.jpg",
+    "sha256": "b887f556a412475c76a7cae6659348c9bba0355c124e6dacf593d41d4d5e7f8d"
+  },
+  {
+    "file": "label-water-heater-34.jpg",
+    "split": "development",
+    "brand": "Rheem",
+    "model": "21V40-38",
+    "serial": "RHNG0301A20897",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/9/how-do-i-tell-the-age-of-a-rheem-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/RheemWaterHeater5.jpg",
+    "sha256": "97a5c5f80a49401c989f2bc392bfea355be3ba3d29aba6616845c5792b6da953"
+  },
+  {
+    "file": "label-water-heater-35.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "RTG-95XLN",
+    "serial": "RHUNM241406629",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/9/how-do-i-tell-the-age-of-a-rheem-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/RheemTankless3.jpg",
+    "sha256": "f75be492eae69c511fe72ecbdf8e65fa39e0eb57be689a53495d97c2c144792b"
+  },
+  {
+    "file": "label-water-heater-36.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": "GE040079054",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-an-ao-smith-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AOSmithSerial1a.jpg",
+    "sha256": "982b5c69b8004aa11c5efb2bf979c563a6e479963d1c84a7a2f196e8930513b4"
+  },
+  {
+    "file": "label-water-heater-37.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "SST",
+    "serial": "12048872399",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-do-i-tell-the-age-of-an-insinkerator-instant-hot-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/InsinkeratorSerial.jpg",
+    "sha256": "9530b288ff2c15a4b8c524156f6dcaf4beabf7dcc833bb4a7640d7833241e44c"
+  },
+  {
+    "file": "label-water-heater-38.jpg",
+    "split": "development",
+    "brand": null,
+    "model": "WEC080C2X045",
+    "serial": "021518H2008455",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2020/5/how-can-i-tell-age-of-westinghouse-water-heater-from-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/WestinghouseWHserial.jpg",
+    "sha256": "cfa0c9af66930ac0688ba09f5557deb75cac72c98f26e70da8585d360f651b32"
+  },
+  {
+    "file": "label-water-heater-39.jpg",
+    "split": "development",
+    "brand": null,
+    "model": null,
+    "serial": null,
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2020/4/how-can-i-tell-the-age-of-an-ecosmart-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/EcoSmartDateCode.jpg",
+    "sha256": "62bdb9631b970dd3b96b64fd0d21e641db4873275e2f90378176bd6562969ff0"
+  },
+  {
+    "file": "label-hvac-40.jpg",
+    "split": "development",
+    "brand": "Carrier",
+    "model": null,
+    "serial": null,
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/7/how-can-i-tell-the-age-of-a-carrier-heat-pump-or-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/CarrierLogo2.jpg",
+    "sha256": "e01658886d21efd4d198a058d5711b740b3e1bac0acdba0550c5eb286ebd19c6"
+  },
+  {
+    "file": "label-hvac-41.jpg",
+    "split": "held-out",
+    "brand": "Fujitsu",
+    "model": "AOU12RLFW",
+    "serial": "KRN016785",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-fujitsu-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/FujitsuSerial.jpg",
+    "sha256": "3d8262ff97e1c124540b6d52fe36e2c03668744a868c9b48b6a2ad8ffeabcb80"
+  },
+  {
+    "file": "label-hvac-42.jpg",
+    "split": "held-out",
+    "brand": "Evcon",
+    "model": "BGU07516H",
+    "serial": "940806222",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/10/how-can-i-tell-the-age-of-a-coleman-or-coleman-evcon-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/ColemanEvconSerial..jpg",
+    "sha256": "73313da16ea8967393e4a35f6f6b29149e8802605854a7ac289a26e92c11dfce"
+  },
+  {
+    "file": "label-water-heater-43.jpg",
+    "split": "held-out",
+    "brand": "A. O. Smith",
+    "model": "ELSF 15 100",
+    "serial": "MK89-0054977-H43",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-an-ao-smith-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AOSmithSerial2a.jpg",
+    "sha256": "7464dbc00c4247a0febb9507fae7f5b522b74f660621f97cbe51295aaa98ec7b"
+  },
+  {
+    "file": "label-water-heater-44.jpg",
+    "split": "held-out",
+    "brand": null,
+    "model": "R75-LSi",
+    "serial": "08.05-130411",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/8/how-do-i-tell-the-age-of-a-rinnai-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/RinnaiSerialNumber3.jpg",
+    "sha256": "3f1c9160069876a2b0d79473588af6c1256ef42e24f8f3c0c66f126d915880f8"
+  },
+  {
+    "file": "label-water-heater-45.jpg",
+    "split": "held-out",
+    "brand": null,
+    "model": "RL75e",
+    "serial": "EA.CA-002797",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/8/how-do-i-tell-the-age-of-a-rinnai-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/RinnaiSerialNumber.jpg",
+    "sha256": "e4121c61af92e6e112ada12f7d79f684372308842c6b954affd2ef506687153b"
+  },
+  {
+    "file": "label-water-heater-46.jpg",
+    "split": "held-out",
+    "brand": null,
+    "model": "NPE-240A",
+    "serial": "7414C14X1771143",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-navien-tankless-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/NavienSerial2.jpg",
+    "sha256": "129b4bd1d231070c6c2e27553b679d4cfe6331e37f50563fced7f3c6c2a53e58"
+  },
+  {
+    "file": "label-water-heater-47.jpg",
+    "split": "held-out",
+    "brand": null,
+    "model": "NR-180",
+    "serial": "8881-2010-520-3026",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-navien-tankless-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/NavienSerialOld.jpg",
+    "sha256": "e8ee690682cef8ce10d4b1a78a0ba445405bf1c0f89ca217a8bd5de1a5fbcf4b"
+  },
+  {
+    "file": "label-water-heater-48.jpg",
+    "split": "held-out",
+    "brand": "Westinghouse",
+    "model": null,
+    "serial": null,
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2020/5/how-can-i-tell-age-of-westinghouse-water-heater-from-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/WestinghouseWH.jpg",
+    "sha256": "0736086efc2e9679ee51d181d616c165aa957efb6bb109353c2f70323e5f00cb"
+  },
+  {
+    "file": "label-water-heater-49.jpg",
+    "split": "held-out",
+    "brand": "Navien",
+    "model": null,
+    "serial": null,
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-navien-tankless-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/NavienLogo2.jpg",
+    "sha256": "f46a2503faeeb2e514d366218f675ca1d5a049292aeb32ec78831a91416d16b3"
+  },
+  {
+    "file": "label-hvac-50.jpg",
+    "split": "held-out",
+    "brand": "Frigidaire",
+    "model": null,
+    "serial": null,
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-frigidaire-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/FrigidaireLogo.jpg",
+    "sha256": "bf1cc1a6f6157c9da306bea9635750540ad5d155769679435f96cc9351694a4f"
+  },
+  {
+    "file": "label-hvac-51.jpg",
+    "split": "validation",
+    "brand": "Lennox",
+    "model": "14HPX-024-230-12",
+    "serial": "1910H19860",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/7/how-can-i-tell-the-age-of-a-lennox-heat-pump-or-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/LennoxCondenserDataPlate2.jpg",
+    "sha256": "2f07edf494ac40543dc1893f2f72ed7788cd90913bb1015fdc1d9a5b877813fe"
+  },
+  {
+    "file": "label-hvac-52.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": "PSA2BD-030K",
+    "serial": "PSD060200076",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2020/4/how-can-i-tell-the-age-of-a-maytag-heat-pump-or-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/MaytagHVACserial.jpg",
+    "sha256": "b1966944cfac574c35c46e889903a7fbd272653795b11ed5cb8684f5005b36ed"
+  },
+  {
+    "file": "label-hvac-53.jpg",
+    "split": "validation",
+    "brand": "Mitsubishi",
+    "model": null,
+    "serial": "01C00998",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-determine-the-age-of-a-mitsubishi-ductless-mini-split-heat-pump-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/MitsubishiSerial3.jpg",
+    "sha256": "ebb7cc99ae78cb921eca269d7a24d62bf25f32656bc1716add7c136ab23ac19b"
+  },
+  {
+    "file": "label-hvac-54.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": null,
+    "serial": "7262100218",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2020/4/how-can-i-tell-the-age-of-a-panasonic-heat-pump-or-air-conditioner-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/PanasonicAge.jpg",
+    "sha256": "140cb5393e59cf7f50194824721cb813f1cf205d18a602788700f7598ab71b70"
+  },
+  {
+    "file": "label-hvac-55.jpg",
+    "split": "validation",
+    "brand": "Rheem",
+    "model": "RAMA-060JAZ",
+    "serial": "5076G09943554",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-rheem-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/RheemACserial.jpg",
+    "sha256": "d3e0b100a9f20a2d239b9a4c580ea2ea374e1bb6ecacc38adf791a88d4fea139"
+  },
+  {
+    "file": "label-hvac-56.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": "2TWZ9048B1000AA",
+    "serial": "70218K22F",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/7/how-do-i-determine-the-age-of-a-trane-air-conditioner-or-heat-pump-from-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/TraneDataPlate1a.jpg",
+    "sha256": "d08973587a3db48f90c716a83e0274667c20a8669e02263e5af88611c2335da0"
+  },
+  {
+    "file": "label-hvac-57.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": "YCE48B21SA",
+    "serial": "W1D5652031",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-york-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/YorkACserial.jpg",
+    "sha256": "c3cfcaa283267f862bfba9fa6e1606e297f2399e56904a986743db5416f35934"
+  },
+  {
+    "file": "label-hvac-58.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": "YP8C100C16MP11A",
+    "serial": "W0F9888013",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/6/how-can-i-tell-the-age-of-a-york-air-conditioner-or-furnace-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/YorkFurnaceSerial1.jpg",
+    "sha256": "674dde82c48ccb99f75a319245f5cf6d0f801062c621d2dc55f5d96e36bf3f4d"
+  },
+  {
+    "file": "label-water-heater-59.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": "AT-H3J-DV-N",
+    "serial": "159000646",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2022/2/how-can-i-tell-the-age-of-an-ao-smith-tankless-on-demand-water-heater-from-the-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/AOSmithTanklessSerial.jpg",
+    "sha256": "bea1f033d70066175b69c51e4d7e9672ed266765df238245f9d212c20c8bfe56"
+  },
+  {
+    "file": "label-hvac-60.jpg",
+    "split": "validation",
+    "brand": null,
+    "model": "TTR036C100A2",
+    "serial": "J35247995",
+    "guide": "https://www.howtolookatahouse.com/Blog/Entries/2018/7/how-do-i-determine-the-age-of-a-trane-air-conditioner-or-heat-pump-from-serial-number.html",
+    "url": "https://www.howtolookatahouse.com/Blog/ewExternalFiles/TraneSerial1.jpg",
+    "sha256": "0bf6b0b8e80637392c296965e8ba779f78cf4960c3cfd6f605e0ec6b2ea0c955"
+  }
+]

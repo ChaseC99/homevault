@@ -129,7 +129,7 @@ struct SerialNumberField: View {
                 .onTapGesture { editing = true }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 if scan != nil {
-                    ProgressView().accessibilityLabel("Reading serial number")
+                    ProgressView().accessibilityLabel("Reading product label")
                 } else {
                     PhotoSourceMenu(
                         loading: $libraryLoading, limit: 1, camera: { camera = true },
@@ -168,6 +168,7 @@ struct SerialNumberField: View {
                         .foregroundStyle(.secondary).frame(width: 44, height: 44)
                 }
                 ProductSuggestions(fields: result.fields, text: result.text, draft: $draft)
+                    .id(result.id)
             }
         }
         .fullScreenCover(isPresented: $camera) {
@@ -183,7 +184,7 @@ struct SerialNumberField: View {
             guard let scan else { return }
             result = nil
             do {
-                let result = try await Recognition.read(scan.data, pdf: false, groupReceiptRows: false)
+                let result = try await Recognition.read(scan.data, pdf: false, productLabel: true)
                 try Task.checkCancellation()
                 if let photo = scan.photo, photo.modelContext != nil, !photo.isDeleted {
                     try storage.write {
@@ -218,18 +219,20 @@ private struct ProductSuggestions: View {
 
     var body: some View {
         if let serial = fields.serial {
-            if draft.serial != serial {
-                ScanSuggestion(action: "Set serial number", value: serial) { draft.serial = serial }
-            }
+            ScanTextSuggestion(
+                action: "Set serial number", undoLabel: "Undo serial number change",
+                suggestion: serial, current: $draft.serial)
         } else {
             Text(text.isEmpty ? "No text found. Try a closer photo." : "No clear serial number found.")
                 .foregroundStyle(.secondary).font(.subheadline)
         }
-        if let brand = fields.brand, draft.brand != brand {
-            ScanSuggestion(action: "Set brand", value: brand) { draft.brand = brand }
+        if let brand = fields.brand {
+            ScanTextSuggestion(
+                action: "Set brand", undoLabel: "Undo brand change", suggestion: brand, current: $draft.brand)
         }
-        if let model = fields.model, draft.model != model {
-            ScanSuggestion(action: "Set model", value: model) { draft.model = model }
+        if let model = fields.model {
+            ScanTextSuggestion(
+                action: "Set model", undoLabel: "Undo model change", suggestion: model, current: $draft.model)
         }
         if !text.isEmpty {
             DisclosureGroup("Extracted text") {

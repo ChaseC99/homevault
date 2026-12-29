@@ -5,10 +5,10 @@ import Testing
 
 struct ReceiptParsingTests {
     @Test func labelAndPriceColumns() {
-        func fragment(_ text: String, x: CGFloat, y: CGFloat) -> ReceiptLayout.Fragment {
+        func fragment(_ text: String, x: CGFloat, y: CGFloat) -> TextLayout.Fragment {
             .init(text: text, box: CGRect(x: x, y: y, width: 0.3, height: 0.04), rise: 0.018)
         }
-        let lines = ReceiptLayout.rows([
+        let lines = TextLayout.rows([
             fragment("Tax", x: 0.1, y: 0.65),
             fragment("Total", x: 0.1, y: 0.60),
             fragment("Cash", x: 0.1, y: 0.55),

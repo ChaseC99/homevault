@@ -15,3 +15,6 @@ DerivedData/
 # Optional public documents for local receipt OCR tests
 /ios/CasaCentralTests/Receipts/LocalOriginals/
 /ios/CasaCentralTests/LocalUSReceipts/
+
+# Original product label images are optional inputs for local Vision tests.
+/ios/CasaCentralTests/ProductLabels/LocalOriginals/

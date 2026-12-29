@@ -494,6 +494,7 @@ final class CasaCentralUITests: XCTestCase {
     }
 
     func testSerialScanFromOnlyPhoto() {
+        app.launchEnvironment["TEST_CAMERA_TEXT"] = "Brand: Oak Home\nModel: AX-572\nSerial: 804267"
         checkSerialScan(photoCount: 1)
     }
 
@@ -531,6 +532,23 @@ final class CasaCentralUITests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["Dismiss scan"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(serial.value as? String, "S123")
+        if photoCount == 1 {
+            for (field, expected) in [("serial number", "804267"), ("brand", "Oak Home"), ("model", "AX-572")] {
+                let button = app.buttons["Set \(field)"]
+                XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
+                XCTAssertEqual(button.value as? String, expected)
+                button.tap()
+                XCTAssertTrue(app.buttons["Undo \(field) change"].waitForExistence(timeout: 3))
+            }
+            XCTAssertEqual(serial.value as? String, "804267")
+            tap("Undo serial number change")
+            XCTAssertEqual(serial.value as? String, "S123")
+            XCTAssertTrue(app.buttons["Undo brand change"].exists)
+            tap("Undo model change")
+            XCTAssertTrue(app.buttons["Set model"].exists)
+            tap("Undo brand change")
+            XCTAssertTrue(app.buttons["Set brand"].exists)
+        }
         tap("Dismiss scan")
         XCTAssertFalse(app.staticTexts["Read Serial from Item Photos"].exists)
     }
