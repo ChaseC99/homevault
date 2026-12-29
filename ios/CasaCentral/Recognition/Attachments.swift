@@ -183,7 +183,7 @@ struct SerialNumberField: View {
             guard let scan else { return }
             result = nil
             do {
-                let result = try await Recognition.read(scan.data, pdf: false)
+                let result = try await Recognition.read(scan.data, pdf: false, groupReceiptRows: false)
                 try Task.checkCancellation()
                 if let photo = scan.photo, photo.modelContext != nil, !photo.isDeleted {
                     try storage.write {
