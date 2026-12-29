@@ -12,8 +12,16 @@ struct ReceiptCorpusTests {
     }
 
     @Test func savedText() async throws {
-        let snapshots = try JSONDecoder().decode([String: [String]].self, from: fixture("receipt-text.json"))
-        try await evaluate("Saved text") { file in
+        try await evaluateSnapshots("Saved text", prefix: "")
+    }
+
+    @Test func savedUSText() async throws {
+        try await evaluateSnapshots("US saved text", prefix: "us-")
+    }
+
+    private func evaluateSnapshots(_ mode: String, prefix: String) async throws {
+        let snapshots = try JSONDecoder().decode([String: [String]].self, from: fixture(prefix + "receipt-text.json"))
+        try await evaluate(mode, prefix: prefix) { file in
             try #require(snapshots[file]).joined(separator: "\n")
         }
     }
@@ -21,13 +29,21 @@ struct ReceiptCorpusTests {
     // Vision's output can change across OS releases. Opt in to measure the complete pipeline.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CASA_RECEIPT_OCR"] == "1"))
     func originalDocuments() async throws {
-        try await evaluate("Originals") { file in
-            try await Recognition.read(fixture(file), pdf: file.hasSuffix(".pdf"))
-        }
+        try await evaluate("Originals", prefix: "", read: recognize)
     }
 
-    private func evaluate(_ mode: String, read: (String) async throws -> String) async throws {
-        let examples = try JSONDecoder().decode([Example].self, from: fixture("receipts.json"))
+    // Prepare these locally with scripts/prepare-us-receipts.swift. No test downloads documents.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CASA_US_RECEIPT_OCR"] == "1"))
+    func usDocuments() async throws {
+        try await evaluate("US originals", prefix: "us-", read: recognize)
+    }
+
+    private func recognize(_ file: String) async throws -> String {
+        try await Recognition.read(fixture(file), pdf: file.hasSuffix(".pdf"))
+    }
+
+    private func evaluate(_ mode: String, prefix: String, read: (String) async throws -> String) async throws {
+        let examples = try JSONDecoder().decode([Example].self, from: fixture(prefix + "receipts.json"))
         try #require(!examples.isEmpty)
         #expect(Set(examples.map(\.file)).count == examples.count)
 

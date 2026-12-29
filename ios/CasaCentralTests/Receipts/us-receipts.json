@@ -1,0 +1,120 @@
+[
+  {
+    "file": "us-homedepot-store.png",
+    "store": "The Home Depot",
+    "date": "2015-04-12",
+    "total": 1435,
+    "format": "store",
+    "url": "https://mht.maryland.gov/media/264/download?inline=",
+    "page": 10,
+    "sha256": "aaa6c5813ff4696b27307b09de60ecc267cd362cbdf06729581652d1b8afe29e"
+  },
+  {
+    "file": "us-lowes-email.pdf",
+    "store": "Lowe's",
+    "date": "2017-02-19",
+    "total": 123554,
+    "format": "email",
+    "url": "https://www.pulseshowerspas.com/wp-content/uploads/1520856280_Lowes%20Order%20-%20Lanikai%203-Way%20Chrome%20Shower%20Bar%20pg%202.pdf",
+    "sha256": "846764bcf06ce51813bfd708238800b5ddf6732d0ef6faf0b60242d27b2bcb65"
+  },
+  {
+    "file": "us-target-electronics.png",
+    "store": "Target",
+    "date": "2020-03-01",
+    "total": 6148,
+    "format": "store",
+    "url": "https://www.shermanoaksnc.org/assets/documents/7/meeting60a7f677009af.pdf",
+    "page": 4,
+    "sha256": "21dc18834d80a08cae1fc0882fab590653bb0209125b1e717a3a64640418d849"
+  },
+  {
+    "file": "us-walmart-store.png",
+    "store": "Walmart",
+    "date": "2026-03-24",
+    "total": 2019,
+    "format": "store",
+    "url": "https://www.finditfunditflorida.com/images/grantspost/19841-1774640504.pdf",
+    "page": 1,
+    "sha256": "9e93791d7b1319c80fac6635bb716760ac10a1981f05dcf6f427365bd9e42f9a"
+  },
+  {
+    "file": "us-costco-store.png",
+    "store": "Costco",
+    "date": "2020-02-27",
+    "total": 6595,
+    "format": "store",
+    "url": "https://trfgrants.org/district/pdf/doc2662-15164.pdf",
+    "page": 2,
+    "leftHalf": true,
+    "sha256": "b218be65c23e01f6591c1f5ca05d6f10015a14ffa7ee67d72462610cf5b662b0"
+  },
+  {
+    "file": "us-amazon-email.png",
+    "store": "Amazon",
+    "date": "2021-02-26",
+    "total": 29595,
+    "format": "email",
+    "url": "https://www.tularemosquito.com/files/ca2fd2638/April%2B21%2BPacket.pdf",
+    "page": 22,
+    "sha256": "a086af143f792ab3975d645e472cc1d03ce0a2385d94c00234f83ce481cf3fc9"
+  },
+  {
+    "file": "us-costco-email.pdf",
+    "store": "Costco",
+    "date": "2023-10-12",
+    "total": 163386,
+    "format": "email",
+    "url": "https://www.matchinggrants.org/district/pdf/doc4659-26147.pdf",
+    "sha256": "7962af1d1e9f14932f16236575922ebd03191d4c8b0499b4492f165407c04712"
+  },
+  {
+    "file": "us-walmart-order.pdf",
+    "store": "Walmart",
+    "date": "2025-09-21",
+    "total": 63584,
+    "format": "web",
+    "url": "https://middlevillagecdd.com/wp-content/uploads/2026/01/01.12.26-meeting.pdf",
+    "page": 156,
+    "sha256": "6900a4da12a1cb5e49dbe1e70a622a3c3cc5de7a9cb4cafb7866615dd4c394f4"
+  },
+  {
+    "file": "us-homedepot-email.pdf",
+    "store": "The Home Depot",
+    "date": "2014-11-21",
+    "total": 16268,
+    "format": "email",
+    "url": "https://www.pulseshowerspas.com/wp-content/uploads/1533834760_Gmail%20-%20The%20Home%20Depot%20Order%20Confirmation%20for%20W313555582.pdf",
+    "sha256": "2acc5a474cd3d34536380ab4cca0c82fda61fb992fa0d4d906703bd7f60b5063"
+  },
+  {
+    "file": "us-lowes-store.png",
+    "store": "Lowe's",
+    "date": "2018-01-18",
+    "total": 3672,
+    "format": "store",
+    "url": "https://santafenm.gov/document_center/document/7720",
+    "page": 20,
+    "sha256": "eb37efc1d69ae92814d82acb6f7d5cabf946e8c5d0fd8300042ab21c8d5c6167"
+  },
+  {
+    "file": "us-target-household.png",
+    "store": "Target",
+    "date": "2023-03-04",
+    "total": 1539,
+    "format": "store",
+    "url": "https://cdn.southbaycities.org/wp-content/uploads/2022/12/01175438/Invoices-4-10-2023-Steering-Committee-Disbursements.pdf",
+    "page": 70,
+    "sha256": "cf276c142c3336b634ff64cf2a25b18a1f989fb4550bd929901b80a523acf55b"
+  },
+  {
+    "file": "us-amazon-order.png",
+    "store": "Amazon",
+    "date": "2023-08-09",
+    "total": 159210,
+    "format": "web",
+    "url": "https://www.matchinggrants.org/district/pdf/doc4841-25934.pdf",
+    "page": 1,
+    "sha256": "bb514ece9a03d1dce402ff0cd2f4cd12d0ec6a5222775582e0fb5ccb57fc106b"
+  }
+]

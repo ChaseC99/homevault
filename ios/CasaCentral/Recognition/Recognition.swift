@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import PDFKit
 import Vision
@@ -15,6 +16,7 @@ struct ReceiptFields {
     }
 
     private static func merchant(_ lines: [String]) -> String? {
+        if let retailer = retailerName(in: lines) { return retailer }
         for (index, line) in lines.prefix(12).enumerated() {
             // Once the receipt reaches the item table, a plausible name is often a product.
             if line.matches(#"(?i)^(bill(?:ed)? to|ship(?:ped)? to|qty|description|sku|item|sub[\s-]*total|total)\b"#) {
@@ -41,8 +43,8 @@ struct ReceiptFields {
                     (?ix)^(?:(?:sales?|gift|tax|payment|purchase|digital|customer|retail)\s)?
                     (?:receipt|invoice|copy|date|time|tel|phone|www|https?|thanks?|welcome|customer|cashier|
                     register|transaction|order|sub[\s-]*total|total|tax|amount|visa|mastercard|back|help|from|
-                    to|sent|subject|payment|merchant|seller|vendor|store|change|cash|card)\b
-                    |[@$:=]|\d[.,]\d{2}\b|\b\d{5}\b
+                    to|sent|subject|payment|merchant|seller|vendor|store|change|cash|card|delivery|shipping)\b
+                    |\b(?:gmail|outlook)\b|^your\s+order\b|[@$:=]|\d[.,]\d{2}\b|\b\d{5}\b
                     """#
                 ),
                 !name.matches(#"(?i)^\d+(?:[., ]|$).*\b(st|street|rd|road|ave|avenue|dr|drive|blvd|lane|ln|way|ct|jalan)\b"#),
@@ -58,29 +60,93 @@ struct ReceiptFields {
         return nil
     }
 
+    /// Prefer merchant letterheads and order senders to the names above a forwarded email.
+    /// Match a brand only in a receipt context, never on an arbitrary product or card line.
+    private static func retailerName(in lines: [String]) -> String? {
+        let header = lines.prefix(20)
+        let retailers = [
+            "amazon": "Amazon", "costco": "Costco", "homedepot": "The Home Depot",
+            "lowes": "Lowe's", "target": "Target", "walmart": "Walmart",
+        ]
+        let hasHeading = header.first?.matches(#"(?i)\b(receipt|invoice|gmail|outlook)\b|@"#) == true
+        for (index, line) in header.enumerated() {
+            let text = line.lowercased()
+            if text.matches(#"^(?:(?:merchant|store|seller|vendor)(?: name)?|sold by)\s*:"#) { return nil }
+            if text.matches(#"^(?:qty|description|sku|item|sub[\s-]*total|total|payment)\b"#) { break }
+            if text.matches(#"^(?:from:|subject:|your |thanks? |give us feedback|www\.)|<[^>]+@|^[a-z]+\.com\b"#),
+                let domain = text.groups(#"\b([a-z]+)[. ]com\b"#).first?[1], let store = retailers[domain]
+            {
+                return store
+            }
+            // A standalone brand below another shop's header could be an item.
+            guard index == 0 || (index < 3 && hasHeading) || text.contains("order confirmation") else { continue }
+            let logo = text.trimmingCharacters(in: .alphanumerics.inverted)
+            if let store = retailers[logo] { return store }
+            if logo.matches(#"^(?:the )?home depot(?: order confirmation.*)?$"#) { return "The Home Depot" }
+            if logo.matches(#"^lowe['’]s(?: home (?:improvement|centers).*)?$"#) { return "Lowe's" }
+            if logo == "o target" || logo == "otarget" { return "Target" }
+            if logo == "costco wholesale" { return "Costco" }
+        }
+        // A graphic logo may not yield any text. Require corroboration for branded cards.
+        let top = header.prefix(6).joined(separator: " ")
+        if top.matches(#"(?i)\bmore saving\W+more doing\b|\bhow doers get more done\b"#) { return "The Home Depot" }
+        if top.matches(#"(?i)\bcos\w{1,2}co\W+_?wholesale\b"#),
+            lines.contains(where: { $0.matches(#"(?i)^costco visa\b"#) }) { return "Costco" }
+        if lines.suffix(25).contains(where: { $0.matches(#"(?i)^target\.com/|\byour target (run|circle)\b"#) }) {
+            return "Target"
+        }
+        return nil
+    }
+
     private static func transactionDate(_ lines: [String]) -> String? {
         // Keep month-first for ambiguous US dates. Malaysian receipts use day/month/year.
         let dayFirst = lines.contains { $0.matches(#"(?i)\b(?:malaysia|sdn\.?\s+bhd|MYR)\b|\bRM(?=\d|\b)"#) }
         var labeled: String?
+        var timestamp: String?
         var fallback: String?
-        for line in lines where line.matches("[0-9]") {
-            guard !line.matches(#"(?i)\b(due date|date due|expires?|expiry|expiration|valid until|return by|return date|ship date|delivery date|print date|printed)\b"#),
-                let date = purchaseDate(line, dayFirst: dayFirst)
+        for (index, line) in lines.enumerated() {
+            guard !line.matches(#"(?i)\b(due date|date due|expires?|expiry|expiration|valid until|return by|return date|shipped|ship date|delivery date|arrival date|print date|printed|gmail|outlook)\b"#)
             else { continue }
-            if line.matches(#"(?i)\b(purchase|purchased|transaction|receipt|order|invoice|sale)\b"#) { return date }
+            let purchase = !line.matches(#"(?i)\bitems? purchased\b"#)
+                && line.matches(#"(?i)\b((?:purchase|transaction|receipt|order|invoice|sale) date|date (?:placed|purchased)|order placed|purchased)\b"#)
+            if purchase {
+                // PDFKit sometimes returns the labels first, then the order ID and date.
+                for entry in lines[index...].prefix(4) {
+                    if entry.matches(#"(?i)\b(arriv\w*|deliver\w*|ship\w*|due|return|expir\w*|print\w*|gmail|outlook)\b"#) { break }
+                    if let date = purchaseDate(entry, dayFirst: dayFirst) { return date }
+                }
+            }
+            guard line.matches("[0-9]"), let date = purchaseDate(line, dayFirst: dayFirst) else { continue }
             if labeled == nil && line.matches(#"(?i)\bdate\b"#) { labeled = date }
+            if timestamp == nil && line.matches(#"\b\d{1,2}:\d{2}\b"#) { timestamp = date }
             if fallback == nil { fallback = date }
         }
-        return labeled ?? fallback
+        return labeled ?? timestamp ?? fallback
     }
 
     private static func purchaseTotal(_ lines: [String]) -> Int? {
         var best: (rank: Int, cents: Int)?
         let standalone = #"(?i)^(?:USD|RM)?\s*\$?\s*[\d,]+\.\s*\d{2}$"#
+        // A card approval can corroborate a damaged total, except on split payments.
+        // Vision can read a printed U as LI in the amount label.
+        let approvals = lines.indices.filter { lines[$0].matches(#"(?i)^approved\W+purchase$"#) }
+        let singlePayment = approvals.count == 1
+            && !lines.contains { $0.matches(#"(?i)\b(split (payment|tender)|cash back|partial payment)\b"#) }
         for (index, line) in lines.enumerated() {
-            guard let rank = totalRank(line.lowercased()), rank > (best?.rank ?? 0) else { continue }
+            let approved = singlePayment && approvals.first == index - 1 && line.matches(#"(?i)^amo(?:u|li)nt\s*:"#)
+            guard let rank = approved ? 1 : totalRank(line.lowercased()), rank > (best?.rank ?? 0) else { continue }
 
             var value = line
+            // A two-column PDF summary can place "Order total" and "You saved" above both prices.
+            if line.matches(#"(?i)^(?:order|grand) total:?$"#) {
+                var rest = lines.dropFirst(index + 1)
+                if rest.first?.matches(#"(?i)^includes?\b.*\b(?:fees|tax|taxes)\b"#) == true { rest = rest.dropFirst() }
+                if rest.first?.matches(#"(?i)^(?:you saved|savings)\b"#) == true,
+                    rest.dropFirst().prefix(while: { $0.matches(standalone) }).count == 2
+                {
+                    value = rest[rest.startIndex + 1]
+                }
+            }
             if !line.matches(#"\d[.,]\s*\d"#), index + 1 < lines.count,
                 lines[index + 1].matches(standalone)
             {
@@ -102,7 +168,7 @@ struct ReceiptFields {
 
     private static func totalRank(_ label: String) -> Int? {
         guard label.matches(#"\b(t[o0e]ta[l1i]|amount\s+(paid|due|payable))\b"#),
-            !label.matches(#"\b(sub[\s-]*total|savings?|discounts?|qty|quantity|items?|points?|change|refund|excl\w*|before|balance|taxable|tendered)\b"#)
+            !label.matches(#"\b(sub[\s-]*total|saved|savings?|discounts?|qty|quantity|items?|points?|change|refund|excl\w*|before|balance|taxable|tendered)\b"#)
         else { return nil }
 
         let inclusive = label.matches(#"\binc[l1i]\w*"#)
@@ -169,6 +235,36 @@ extension String {
 }
 
 enum Recognition {
+    // Scanners sometimes put a narrow till receipt in a large blank page. Retry once at
+    // the scale of the detected text, keeping the original if the retry loses information.
+    private static func receiptText(
+        _ observations: [RecognizedTextObservation], request: RecognizeTextRequest, image: () -> CIImage?
+    ) async throws -> String {
+        let original = ReceiptLayout.text(observations)
+        let area = observations.reduce(CGRect.null) { $0.union($1.boundingBox.cgRect) }
+        guard observations.count >= 5, area.width * area.height < 0.45 else { return original }
+        let first = ReceiptFields(original)
+        guard first.date == nil || first.total == nil, let image = image() else { return original }
+
+        let bounds = image.extent
+        let region = area.insetBy(dx: -0.02, dy: -0.02)
+            .applying(CGAffineTransform(scaleX: bounds.width, y: bounds.height))
+            .integral.intersection(bounds)
+        try Task.checkCancellation()
+        guard !region.isEmpty, let retry = try? await request.perform(on: image.cropped(to: region)) else {
+            try Task.checkCancellation()
+            return original
+        }
+        let focused = ReceiptLayout.text(retry)
+        let second = ReceiptFields(focused)
+        guard first.store == nil || first.store?.lowercased() == second.store?.lowercased(),
+            first.date == nil || first.date == second.date,
+            first.total == nil || first.total == second.total,
+            (first.date == nil && second.date != nil) || (first.total == nil && second.total != nil)
+        else { return original }
+        return focused
+    }
+
     static func read(_ data: Data, pdf: Bool, groupReceiptRows: Bool = true) async throws -> String {
         let task = Task.detached(priority: .userInitiated) {
             var request = RecognizeTextRequest()
@@ -176,7 +272,11 @@ enum Recognition {
             request.usesLanguageCorrection = false
             if !pdf {
                 let observations = try await request.perform(on: data)
-                if groupReceiptRows { return ReceiptLayout.text(observations) }
+                if groupReceiptRows {
+                    return try await receiptText(observations, request: request) {
+                        CIImage(data: data, options: [.applyOrientationProperty: true])
+                    }
+                }
                 return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
             }
             guard let document = PDFDocument(data: data), !document.isLocked else {
@@ -195,7 +295,7 @@ enum Recognition {
                 let image = page.thumbnail(of: CGSize(width: 1600, height: 2100), for: .mediaBox)
                 guard let cgImage = image.cgImage else { continue }
                 let observations = try await request.perform(on: cgImage)
-                pages.append(ReceiptLayout.text(observations))
+                pages.append(try await receiptText(observations, request: request) { CIImage(cgImage: cgImage) })
             }
             return pages.joined(separator: "\n").trimmed
         }
