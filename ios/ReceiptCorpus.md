@@ -1,6 +1,16 @@
 # Receipt evaluation
 
-[Expected fields](CasaCentralTests/Receipts/receipts.json) were recorded from the documents before running the Swift parser. The original 15 fixtures and their [saved text](CasaCentralTests/Receipts/receipt-text.json) work offline. The next 12 have [US labels and source links](CasaCentralTests/Receipts/us-receipts.json) and [redacted OCR excerpts](CasaCentralTests/Receipts/us-receipt-text.json). The newest 50 have their own [labels and sources](CasaCentralTests/Receipts/retail-receipts.json) and [redacted excerpts](CasaCentralTests/Receipts/retail-receipt-text.json). Original US documents are optional local test inputs. The app ships none of these fixtures.
+[Expected fields](CasaCentralTests/Receipts/ExpectedValues/receipts.json) were recorded from the documents before running the Swift parser. The original 15 fixtures and their [saved text](CasaCentralTests/Receipts/Fixtures/receipt-text.json) work offline. The next 12 have [US labels and source links](CasaCentralTests/Receipts/ExpectedValues/us-receipts.json) and [redacted OCR excerpts](CasaCentralTests/Receipts/Fixtures/us-receipt-text.json). The newest 50 have their own [labels and sources](CasaCentralTests/Receipts/ExpectedValues/retail-receipts.json) and [redacted excerpts](CasaCentralTests/Receipts/Fixtures/retail-receipt-text.json). Original US documents are optional local test inputs. The app ships none of these fixtures.
+
+## Test layout
+
+The [Receipts folder](CasaCentralTests/Receipts/) belongs to the iOS unit test target. [ReceiptParsingTests.swift](CasaCentralTests/Receipts/ReceiptParsingTests.swift) tests individual parsing rules. [ReceiptCorpusTests.swift](CasaCentralTests/Receipts/ReceiptCorpusTests.swift) checks the saved text on every run and the original documents when enabled.
+
+- [Fixtures](CasaCentralTests/Receipts/Fixtures/) contains the 15 redistributable originals and saved text for all 77 purchases.
+- [ExpectedValues](CasaCentralTests/Receipts/ExpectedValues/) contains the independently labeled fields, source manifests and known errors.
+- `LocalOriginals/` holds the optional downloads for the 62 US retail purchases. Git ignores this directory.
+
+Xcode copies test resources into a single bundle. Keep resource filenames unique across the test target.
 
 ## Run the tests
 
@@ -19,14 +29,14 @@ TEST_RUNNER_CASA_RETAIL_OCR=1 TEST_RUNNER_CASA_US_RECEIPT_OCR=1 TEST_RUNNER_CASA
 ```
 
 - **Saved text** calls `ReceiptFields` with rows captured on iOS 27.3. US excerpts omit unrelated lines and replace personal details and identifiers with placeholders. They preserve the relevant OCR errors, competing dates and prices.
-- **Original documents** calls `Recognition.read` and then the same parser. The three flags independently enable the newest 50, the prior US 12 and the original 15. Tests never download anything. Scores count every miss, including known issues. [Recorded errors](CasaCentralTests/Receipts/receipt-known-issues.json) identify the specific wrong values or missing fields (empty strings) allowed by the test suite. A different error or a previously correct field going missing fails the test.
+- **Original documents** calls `Recognition.read` and then the same parser. The three flags independently enable the newest 50, the prior US 12 and the original 15. Tests never download anything. Scores count every miss, including known issues. [Recorded errors](CasaCentralTests/Receipts/ExpectedValues/receipt-known-issues.json) identify the specific wrong values or missing fields (empty strings) allowed by the test suite. A different error or a previously correct field going missing fails the test.
 - **US preparation** uses [a macOS script](../scripts/prepare-us-receipts.swift) to check each public file against its SHA-256 digest. For the first US set it preserves three native email PDFs, extracts the Walmart web order as a PDF page and renders scanned pages to PNG using PDFKit. Only the left receipt of the two side-by-side Costco purchases is used. Pages in the manifest are one-based. If a source changes, review the new document before changing its digest or labels.
-- **Privacy** matters even for public filings. Original US receipts can contain contact, order and payment details. Keep `ios/CasaCentralTests/LocalUSReceipts/` out of version control and avoid sharing test bundles that include it. Remove that local folder when done with live OCR.
+- **Privacy** matters even for public filings. Original US receipts can contain contact, order and payment details. Keep `ios/CasaCentralTests/Receipts/LocalOriginals/` out of version control and avoid sharing test bundles that include it. Remove that local folder when done with live OCR.
 - **Adding a receipt** requires a unique filename and an independent check of the printed fields before measuring the parser. For redistributable documents include the source, terms and uncorrected rows. For local-only documents add the public source, checksum and a redacted test excerpt. Check for personal or payment details before committing.
 
 ## Additional 50 US purchases
 
-The [manifest](CasaCentralTests/Receipts/retail-receipts.json) contains 39 store receipts, five printed emails, three web orders and three invoices from 41 merchants. Of these, 44 purchases are from 36 merchants outside the original six US chains. The photos lean toward grocery stores. The receipts also cover electronics, office supplies, auto parts, hardware, furniture and other purchases.
+The [manifest](CasaCentralTests/Receipts/ExpectedValues/retail-receipts.json) contains 39 store receipts, five printed emails, three web orders and three invoices from 41 merchants. Of these, 44 purchases are from 36 merchants outside the original six US chains. The photos lean toward grocery stores. The receipts also cover electronics, office supplies, auto parts, hardware, furniture and other purchases.
 
 The 36 photos are original JPEG and WebP contributions to [Open Prices](https://huggingface.co/datasets/openfoodfacts/open-prices). See the [attribution and license notice](../THIRD_PARTY_LICENSES/open-prices-NOTICE.md). The other 14 purchases come from public grant and municipal records, including [Staples orders](https://www.matchinggrants.org/district/pdf/doc4996-27416.pdf#page=4) and a [Best Buy confirmation](https://www.stwa.org/documents/1553/042721_packet.pdf#page=143). The preparation script keeps native PDF text and renders scanned pages as PNG. A digest applies to the full source file, so multiple pages of the same packet share a digest.
 
@@ -91,7 +101,7 @@ The same 15 originals ran through both versions on an iPhone 18 Pro simulator wi
 | Original at `5268cc9` | 8/15 | 5/15 | 1/15 | 1/15 |
 | Revised | 13/15 | 14/15 | 15/15 | 12/15 |
 
-Two stamps obscure the names on X51005361883 and X51005361950. Vision misreads the day on X51005568913 as 21 instead of 27. [ReceiptCorpusTests](CasaCentralTests/ReceiptCorpusTests.swift) tracks only those exact wrong outputs as known issues. Any other mismatch fails. Recheck on a different OS before changing the snapshots or known issues.
+Two stamps obscure the names on X51005361883 and X51005361950. Vision misreads the day on X51005568913 as 21 instead of 27. [ReceiptCorpusTests](CasaCentralTests/Receipts/ReceiptCorpusTests.swift) tracks only those exact wrong outputs as known issues. Any other mismatch fails. Recheck on a different OS before changing the snapshots or known issues.
 
 ### Sources for the first 15 documents
 

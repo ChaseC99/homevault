@@ -13,4 +13,5 @@ DerivedData/
 *.xcresult
 
 # Optional public documents for local receipt OCR tests
+/ios/CasaCentralTests/Receipts/LocalOriginals/
 /ios/CasaCentralTests/LocalUSReceipts/

@@ -16,10 +16,11 @@ struct PreparationError: LocalizedError {
     init(_ description: String) { errorDescription = description }
 }
 
-let tests = URL(fileURLWithPath: "ios/CasaCentralTests", isDirectory: true)
+let receipts = URL(fileURLWithPath: "ios/CasaCentralTests/Receipts", isDirectory: true)
 let retail = CommandLine.arguments.dropFirst().contains("--retail")
-let manifest = tests.appending(path: retail ? "Receipts/retail-receipts.json" : "Receipts/us-receipts.json")
-let output = tests.appending(path: "LocalUSReceipts", directoryHint: .isDirectory)
+let manifest = receipts.appending(path: "ExpectedValues", directoryHint: .isDirectory)
+    .appending(path: retail ? "retail-receipts.json" : "us-receipts.json")
+let output = receipts.appending(path: "LocalOriginals", directoryHint: .isDirectory)
 let files = FileManager.default
 
 // Some packets contain several purchases. Fetch the packet once per invocation.
