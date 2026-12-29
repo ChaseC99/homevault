@@ -92,11 +92,11 @@ final class CasaCentralUITests: XCTestCase {
         let field = app.textFields["Search items"]
         XCTAssertTrue(field.waitForExistence(timeout: 4))
         field.tap()
-        field.typeText("Plate 24")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        field.typeText("Plate 9")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 9,'")).firstMatch
             .waitForExistence(timeout: 4))
         tap("Cancel")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
             .waitForExistence(timeout: 4))
     }
 
@@ -105,11 +105,13 @@ final class CasaCentralUITests: XCTestCase {
         let kitchen = app.buttons["Kitchen, 24 items"]
         XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
         kitchen.tap()
-        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
         XCTAssertTrue(plate.waitForExistence(timeout: 5))
         plate.tap()
         let category = app.textFields["Category"]
         XCTAssertTrue(category.waitForExistence(timeout: 4))
+        XCTAssertLessThan(app.buttons["Add Receipt"].frame.midY, app.buttons["Purchase"].frame.midY)
+        XCTAssertLessThan(app.textFields["Serial number"].frame.midY, app.buttons["Brand & model"].frame.midY)
         if app.buttons["Switch property"].exists {
             XCTAssertTrue(kitchen.isSelected)
             kitchen.tap()
@@ -123,23 +125,112 @@ final class CasaCentralUITests: XCTestCase {
         tap("Brand & model")
         XCTAssertTrue(app.textFields["Model"].wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertTrue(app.textFields["Brand"].isHittable)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertFalse(app.keyboards.firstMatch.isHittable)
         captureScreen("Brand and model")
+        let done = app.buttons["Done"].firstMatch
+        let originalY = done.frame.midY
         tap("Condition & notes")
         let notes = app.textFields["Notes"]
         XCTAssertTrue(notes.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
         app.typeText("Light wear")
         captureScreen("Focused notes")
-        let done = app.buttons["Done"].firstMatch
-        XCTAssertLessThanOrEqual(notes.frame.maxY, done.frame.minY)
-        if let keyboard = app.keyboards.allElementsBoundByIndex.first {
-            XCTAssertLessThanOrEqual(done.frame.maxY, keyboard.frame.minY)
+        XCTAssertEqual(done.frame.midY, originalY, accuracy: 2)
+        if let keyboard = app.keyboards.allElementsBoundByIndex.first,
+            keyboard.frame.intersects(app.frame), keyboard.frame.width >= app.frame.width {
+            XCTAssertLessThanOrEqual(notes.frame.maxY, keyboard.frame.minY)
+            XCTAssertGreaterThan(done.frame.minY, keyboard.frame.minY)
         }
+        tap("Condition & notes")
         tap("Done")
         XCTAssertTrue(plate.wait(for: \.isHittable, toEqual: true, timeout: 5))
         plate.tap()
         XCTAssertEqual(category.value as? String, "Home Fixtures / Equipment")
+        if !app.buttons["Condition & notes"].isHittable { app.swipeUp() }
         XCTAssertEqual(app.buttons["Condition & notes"].value as? String, "Light wear")
+    }
+
+    func testAddPhotosDismissesKeyboard() {
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        let name = app.textFields["Item name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 4))
+        name.tap()
+        name.typeText("A")
+        tap("Add Photos")
+        XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+    }
+
+    func testClientPhoneFormatting() {
+        launch()
+        tap("Add Property")
+        XCTAssertTrue(app.textFields["Property name"].waitForExistence(timeout: 5))
+        let phone = app.textFields["Phone"]
+        if !phone.exists || !phone.isHittable { app.swipeUp() }
+        XCTAssertTrue(phone.wait(for: \.isHittable, toEqual: true, timeout: 4), app.debugDescription)
+        phone.tap()
+        phone.typeText("5035550123")
+        XCTAssertEqual(phone.value as? String, "(503) 555-0123")
+        phone.typeText(XCUIKeyboardKey.delete.rawValue + "9")
+        XCTAssertEqual(phone.value as? String, "(503) 555-0129")
+    }
+
+    func testMoveToRoomPhotos() {
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        tap("Add Items")
+        tap("Take photo")
+        tap("Done")
+        tap("Sort photo 1")
+        tap("Photo Actions")
+        tap("Move to Room Photos")
+        XCTAssertTrue(app.buttons["Room Photos"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Photos to Sort"].exists)
+    }
+
+    func testDragPhotosToSidebar() throws {
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        XCTAssertTrue(app.buttons["Add Items"].waitForExistence(timeout: 5))
+        let office = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Office,'")).firstMatch
+        try XCTSkipUnless(office.exists, "Requires the two-column room layout")
+        tap("Add Items")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("Take photo")
+        XCTAssertTrue(app.staticTexts["1 to sort"].waitForExistence(timeout: 5), app.debugDescription)
+        tap("Take photo")
+        XCTAssertTrue(app.staticTexts["2 to sort"].waitForExistence(timeout: 5), app.debugDescription)
+        tap("Done")
+        tap("Sort photo 1")
+        tap("Photo 2")
+        let selection = app.images["Selected photo 2"]
+        XCTAssertTrue(selection.waitForExistence(timeout: 4), app.debugDescription)
+        selection.press(forDuration: 0.8, thenDragTo: office, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(app.alerts.buttons["Room Photos"].waitForExistence(timeout: 5), app.debugDescription)
+        app.alerts.buttons["Room Photos"].tap()
+        XCTAssertTrue(app.buttons["Add Items"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Photos to Sort"].exists)
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        plate.tap()
+        tap("Add Photos")
+        tap("Take Photo")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("Take photo")
+        XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5), app.debugDescription)
+        tap("Done")
+        let photo = app.buttons["View cover photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
+        photo.press(forDuration: 0.8, thenDragTo: office, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(app.alerts.buttons["Photos to Sort"].waitForExistence(timeout: 5), app.debugDescription)
+        app.alerts.buttons["Photos to Sort"].tap()
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Item Details"].exists)
+        office.tap()
+        XCTAssertTrue(app.buttons["Photos to Sort"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["Room Photos"].value as? String, "2 photos")
     }
 
     func testDeleteActionForRemainingPhotos() {
@@ -188,11 +279,11 @@ final class CasaCentralUITests: XCTestCase {
         tap("Sort photo 1")
         XCTAssertFalse(app.buttons["Create Item"].isEnabled)
         tap("Add to Existing Item")
-        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
         XCTAssertTrue(plate.waitForExistence(timeout: 5), app.debugDescription)
         plate.tap()
         XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertEqual(name.value as? String, "Plate 1")
+        XCTAssertEqual(name.value as? String, "Plate 24")
         XCTAssertTrue(app.buttons["View cover photo"].exists)
         XCTAssertFalse(app.switches["Flag for review"].exists)
         XCTAssertFalse(app.textFields["Unit price"].exists)
@@ -235,13 +326,18 @@ final class CasaCentralUITests: XCTestCase {
 
     func testCapture() {
         launch()
-        tap("New Property")
+        XCTAssertTrue(app.buttons["Add Property"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["New Property"].exists)
+        captureScreen("First property")
+        tap("Add Property")
         let field = app.textFields["Property name"]
         field.tap()
         field.typeText("Garden House")
         tap("Save")
         tap("Add Rooms")
+        XCTAssertTrue(app.navigationBars["Add Rooms to Garden House"].waitForExistence(timeout: 5))
         tap("Living Room")
+        XCTAssertEqual(app.buttons["Living Room"].frame.height, app.buttons["Kitchen"].frame.height, accuracy: 1)
         XCTAssertEqual(app.buttons["Living Room"].value as? String, "0 in home, 1 added")
         XCTAssertTrue(app.textFields["Custom room name"].isHittable)
         captureScreen("Selected room")
@@ -304,12 +400,10 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertEqual(app.buttons["Switch property"].exists, sidebarVisible)
         XCTAssertEqual(name.value as? String, "Lamp")
         tap("View cover photo")
-        XCTAssertTrue(app.buttons["More Actions"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertFalse(app.buttons["Delete Photo"].exists)
-        tap("More Actions")
+        XCTAssertTrue(app.buttons["Delete Photo"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Zoom"].exists)
         tap("Delete Photo")
         app.alerts.buttons["Cancel"].tap()
-        tap("More Actions")
         tap("Delete Photo")
         app.alerts.buttons["Delete Photo"].tap()
         tap("Undo Photo Removal")
@@ -343,16 +437,27 @@ final class CasaCentralUITests: XCTestCase {
 
     func testExteriorCameraAndEmptyReport() {
         launch()
-        tap("New Property")
+        tap("Add Property")
         let field = app.textFields["Property name"]
         field.tap()
-        field.typeText("Garden House")
+        field.typeText("Garden House\n")
+        if app.keyboards.firstMatch.exists {
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
         XCTAssertFalse(app.buttons["Use Current Location"].exists)
         tap("Add Cover Photo")
         XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 4), app.debugDescription)
         tap("Take Photo")
         tap("Take photo")
-        XCTAssertTrue(app.buttons["Change Cover Photo"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Add Photos"].waitForExistence(timeout: 6))
+        tap("Add Photos")
+        tap("Take Photo")
+        tap("Take photo")
+        XCTAssertTrue(app.buttons["Set as Cover"].waitForExistence(timeout: 6))
+        tap("Set as Cover")
+        XCTAssertTrue(app.buttons["Cover"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.buttons["Delete Exterior Photo"].firstMatch.exists)
+        captureScreen("Exterior photos")
         XCTAssertEqual(field.value as? String, "Garden House")
         let address = app.textFields["Address"]
         address.tap()
@@ -361,7 +466,9 @@ final class CasaCentralUITests: XCTestCase {
         if match.waitForExistence(timeout: 4) {
             captureScreen("Address suggestions")
             match.tap()
-            XCTAssertNotEqual(address.value as? String, "1 Apple Park Way")
+            let completed = NSPredicate(format: "value CONTAINS[c] 'Cupertino'")
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: completed, object: address)],
+                                          timeout: 5), .completed)
         }
         XCTAssertTrue((address.value as? String)?.contains("Apple Park Way") == true)
         tap("Save")
@@ -371,6 +478,7 @@ final class CasaCentralUITests: XCTestCase {
         let generate = app.buttons["Generate PDF"].firstMatch
         XCTAssertTrue(generate.waitForExistence(timeout: 5))
         XCTAssertFalse(generate.isEnabled)
+        captureScreen("Property overview")
         if !app.buttons["Inventory Report"].exists {
             app.navigationBars["Overview"].buttons.firstMatch.tap()
         }
@@ -394,7 +502,7 @@ final class CasaCentralUITests: XCTestCase {
         let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
         XCTAssertTrue(kitchen.waitForExistence(timeout: 6))
         kitchen.tap()
-        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
         XCTAssertTrue(plate.waitForExistence(timeout: 6))
         plate.tap()
         tap("Add Photos")
@@ -427,6 +535,143 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Read Serial from Item Photos"].exists)
     }
 
+    func testEditUnnamedItemAndReorderPhotos() {
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        let name = app.textFields["Item name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Plate 24".count))
+        XCTAssertEqual(name.placeholderValue, "Item name")
+        XCTAssertTrue(app.buttons["Item Actions"].exists)
+        XCTAssertFalse(app.buttons["Retry"].exists)
+        XCTAssertFalse(app.buttons["Discard"].exists)
+        back(from: "Item Details")
+        let unnamed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Item 24,'")).firstMatch
+        XCTAssertTrue(unnamed.waitForExistence(timeout: 5))
+        unnamed.tap()
+        XCTAssertEqual(name.value as? String, "Item name")
+        tap("Add Photos")
+        tap("Take Photo")
+        tap("Take photo")
+        tap("Take photo")
+        tap("Done")
+        tap("View photo 2")
+        XCTAssertTrue(app.staticTexts["2 of 2"].waitForExistence(timeout: 5))
+        captureScreen("Item photo review")
+        let source = app.buttons["View photo 2"].firstMatch
+        let target = app.buttons["View cover photo"].firstMatch
+        source.press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(app.staticTexts["1 of 2"].waitForExistence(timeout: 5), app.debugDescription)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.staticTexts["2 of 2"].waitForExistence(timeout: 4))
+        tap("Set as Item Cover")
+        XCTAssertTrue(app.staticTexts["1 of 2"].waitForExistence(timeout: 4))
+        tap("Delete Photo")
+        app.alerts.buttons["Delete Photo"].tap()
+        XCTAssertTrue(app.staticTexts["1 of 1"].waitForExistence(timeout: 4))
+        tap("Done")
+        tap("Undo Photo Removal")
+        XCTAssertTrue(app.buttons["View photo 2"].waitForExistence(timeout: 5))
+    }
+
+    func testReceiptSuggestions() {
+        app.launchEnvironment["TEST_CAMERA_TEXT"] = """
+            CUSTOMER COPY
+            Sales Receipt
+            OAK HOME STORE
+            11/21/2026
+            Receipt 12345
+
+            2 END TABLES
+            SUBTOTAL 700.00
+            TAX 60.00
+            TOTAL $760.00
+            """
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Purchase")
+        let store = app.textFields["Store"]
+        if !store.exists || !store.isHittable { app.swipeUp() }
+        tap("Purchase date")
+        store.tap()
+        store.typeText("Original store\n")
+        tap("Purchase")
+        if !app.buttons["Add Receipt"].isHittable { app.swipeDown() }
+        tap("Add Receipt")
+        tap("Take Photo")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("Take photo")
+        XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5))
+        tap("Done")
+        let price = app.buttons["Set price…"]
+        XCTAssertTrue(price.waitForExistence(timeout: 12), app.debugDescription)
+        if !price.isHittable { app.swipeUp() }
+        XCTAssertEqual(app.buttons["Open Receipt"].value as? String, "OAK HOME STORE")
+        XCTAssertEqual(price.value as? String, "$760.00")
+        captureScreen("Scanned receipt")
+        tap("Set store")
+        tap("Set date")
+        price.tap()
+        tap("Use as Unit Price")
+        XCTAssertTrue(app.buttons["Undo price change"].waitForExistence(timeout: 5))
+        captureScreen("Inline receipt actions")
+        tap("Undo store change")
+        tap("Undo date change")
+        tap("Undo price change")
+        XCTAssertTrue(app.buttons["Set store"].exists && app.buttons["Set date"].exists)
+        tap("Set price…")
+        tap("Use as Unit Price")
+        tap("Receipts")
+        tap("Purchase")
+        XCTAssertEqual(app.textFields["Unit price"].value as? String, "760")
+        if !store.exists { app.swipeUp() }
+        XCTAssertEqual(store.value as? String, "Original store")
+    }
+
+    func testReceiptActions() {
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Add Receipt")
+        tap("Take Photo")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("Take photo")
+        XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5), app.debugDescription)
+        tap("Done")
+        XCTAssertTrue(app.buttons["Open Receipt"].waitForExistence(timeout: 5), app.debugDescription)
+        tap("Receipt Options")
+        tap("Rename")
+        let receiptName = app.alerts.textFields.firstMatch
+        receiptName.tap()
+        receiptName.typeText(" April")
+        app.alerts.buttons["Save"].tap()
+        let renamed = NSPredicate(format: "label == 'Open Receipt' AND value CONTAINS 'April'")
+        XCTAssertTrue(app.buttons.matching(renamed).firstMatch.waitForExistence(timeout: 4))
+        captureScreen("Renamed receipt")
+        back(from: "Item Details")
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Receipts")
+        let opened = app.buttons["Open Receipt"]
+        XCTAssertTrue(opened.waitForExistence(timeout: 4))
+        XCTAssertTrue((opened.value as? String)?.contains("April") == true)
+        tap("Receipt Options")
+        tap("Delete Receipt")
+        tap("Delete Receipt")
+        XCTAssertTrue(opened.waitForNonExistence(timeout: 4))
+    }
+
     func testItemAttachments() {
         launch(["-longRoom"])
         let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
@@ -435,7 +680,7 @@ final class CasaCentralUITests: XCTestCase {
         tap("Add Items")
         tap("Take photo")
         tap("Done")
-        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1'")).firstMatch
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
         XCTAssertTrue(plate.waitForExistence(timeout: 6), app.debugDescription)
         plate.tap()
         tap("Add Photos")
@@ -467,9 +712,11 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Choose from Files"].waitForExistence(timeout: 4), app.debugDescription)
         XCTAssertTrue(app.buttons["Photo Library"].exists)
         tap("Take Photo")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
         tap("Take photo")
+        XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5), app.debugDescription)
         tap("Done")
-        XCTAssertTrue(app.buttons["Receipt 1"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Open Receipt"].waitForExistence(timeout: 5), app.debugDescription)
         back(from: "Item Details")
         XCTAssertTrue(plate.waitForExistence(timeout: 5))
         plate.tap()
@@ -503,7 +750,7 @@ final class CasaCentralUITests: XCTestCase {
             tap("Save")
             checkProperty(name)
         }
-        tap("New Property")
+        tap("Add Property")
         create("Garden House")
         XCTAssertGreaterThan(app.buttons["Switch property"].firstMatch.frame.width, 100)
         XCTAssertFalse(app.buttons["Start Walkthrough"].exists)
@@ -555,7 +802,7 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertTrue(kitchen.waitForExistence(timeout: 8), app.debugDescription)
         kitchen.tap()
         XCTAssertTrue(app.buttons["Add Items"].waitForExistence(timeout: 5))
-        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24'")).firstMatch
+        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 1,'")).firstMatch
         for _ in 0..<6 {
             if last.exists && last.isHittable { break }
             app.swipeUp()

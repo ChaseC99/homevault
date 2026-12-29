@@ -43,6 +43,7 @@
         "DEVELOPMENT_TEAM": "7T2LH9BP6J",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "CasaCentral-Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Casa Central",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Photograph properties, rooms, belongings and receipts for your inventory.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",

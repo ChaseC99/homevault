@@ -52,7 +52,7 @@ extension ReportWriter {
             }
             let dates = [home.start, home.end == home.start ? "" : home.end].filter { !$0.isEmpty }
             let blocks = [
-                ("HOMEOWNER", [home.client.recorded, home.phone.recorded, home.email.recorded]),
+                ("HOMEOWNER", [home.client.recorded, home.phone.formattedPhone.recorded, home.email.recorded]),
                 ("PROPERTY ADDRESS", [home.address.recorded]),
                 (
                     "INVENTORY TAKEN",

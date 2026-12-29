@@ -18,7 +18,7 @@ struct CasaCentralTests {
     let room: Room
 
     init() throws {
-        storage = try Storage(InventoryV2.open(memory: true))
+        storage = try Storage(InventorySchema.open(memory: true))
         home = Home("Garden House")
         storage.context.insert(home)
         room = Room("Bedroom", in: home)
@@ -34,7 +34,7 @@ struct CasaCentralTests {
         let first = try Original(fixture("report-landscape.jpg"))
         let second = try Original(fixture("receipt.png"))
         do {
-            let writer = try Storage(InventoryV2.open(url: url))
+            let writer = try Storage(InventorySchema.open(url: url))
             let home = Home("Property")
             writer.context.insert(home)
             let room = Room("Living Room", in: home)
@@ -42,7 +42,7 @@ struct CasaCentralTests {
             try writer.save(first, room: room, role: .item)
             try writer.save(second, room: room, role: .item)
         }
-        let reader = try Storage(InventoryV2.open(url: url))
+        let reader = try Storage(InventorySchema.open(url: url))
         let saved = try #require(reader.context.fetch(FetchDescriptor<Home>()).first?.rooms.first)
         #expect(saved.name == "Living Room")
         #expect(saved.pending.map(\.asset?.id) == [first.id, second.id])
@@ -96,6 +96,7 @@ extension CasaCentralTests {
             old.insert(asset)
             asset.home = home
             asset.originalData = bytes
+            home.coverID = asset.id
             let link = InventoryV1.Assignment()
             old.insert(link)
             link.room = room
@@ -104,13 +105,20 @@ extension CasaCentralTests {
             try old.save()
         }
         do {
-            let migrated = try Storage(InventoryV2.open(url: url))
+            let migrated = try Storage(InventorySchema.open(url: url))
             let item = try #require(migrated.context.fetch(FetchDescriptor<Home>()).first?.items.first)
             #expect(item.name == "Lamp" && !item.flaggedForReview)
             #expect(item.cover?.originalData == bytes)
-            try migrated.write { item.flaggedForReview = true }
+            let home = try #require(item.room?.home)
+            #expect(home.exteriors.first?.originalData == bytes)
+            try migrated.write {
+                migrated.setExteriors([], on: home)
+                item.flaggedForReview = true
+            }
+            #expect(home.exteriors.isEmpty && home.cover == nil)
+            #expect(item.cover?.originalData == bytes)
         }
-        let reader = try Storage(InventoryV2.open(url: url))
+        let reader = try Storage(InventorySchema.open(url: url))
         let item = try #require(reader.context.fetch(FetchDescriptor<Belonging>()).first)
         #expect(item.flaggedForReview)
         #expect(item.cover?.originalData == bytes)

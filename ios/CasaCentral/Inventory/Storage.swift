@@ -144,6 +144,9 @@ struct Original: Sendable {
                 link.purpose = old.purpose
                 link.recognizedText = old.recognizedText
                 link.recognitionError = old.recognitionError
+                link.receiptName = old.receiptName
+            case (let asset as MediaAsset, let old as MediaAsset):
+                asset.exteriorPosition = old.exteriorPosition
             default: break
             }
         }

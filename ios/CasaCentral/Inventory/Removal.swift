@@ -29,7 +29,7 @@ extension Storage {
                 if link.item?.coverID == link.asset?.id { link.item?.coverID = nil }
                 context.delete(link)
             }
-            for asset in candidates where asset.home?.coverID != asset.id {
+            for asset in candidates where asset.home?.coverID != asset.id && asset.exteriorPosition == nil {
                 if (asset.links ?? []).allSatisfy({ removing.contains($0.id) }) {
                     retired.append(asset.id)
                     context.delete(asset)
@@ -38,21 +38,6 @@ extension Storage {
             finish()
         }
         for id in retired { Task { await ThumbnailCache.shared.remove(id) } }
-    }
-
-    /// Change an exterior photo inside the property form's transaction.
-    func setExterior(_ original: Original?, on home: Home) {
-        let previous = home.cover
-        if let original {
-            let asset = MediaAsset(
-                id: original.id, home: home, type: original.type, width: original.width,
-                height: original.height, data: original.data)
-            context.insert(asset)
-            home.coverID = asset.id
-        } else {
-            home.coverID = nil
-        }
-        if let previous, (previous.links ?? []).isEmpty { context.delete(previous) }
     }
 }
 

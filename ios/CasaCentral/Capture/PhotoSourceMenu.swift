@@ -16,6 +16,8 @@ struct PhotoSourceMenu<Extra: View, MenuLabel: View>: View {
 
     var body: some View {
         Button {
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             choosing = true
         } label: {
             if loading { ProgressView() } else { label() }
@@ -51,25 +53,5 @@ struct PhotoSourceMenu<Extra: View, MenuLabel: View>: View {
             }
         }
         .problem($error)
-    }
-}
-
-struct ExteriorPhotoMenu: View {
-    var replacing: Bool
-    @Binding var loading: Bool
-    let picked: (Original) throws -> Void
-    @State private var camera = false
-
-    var body: some View {
-        PhotoSourceMenu(loading: $loading, limit: 1, camera: { camera = true }, imported: picked) {
-            EmptyView()
-        } label: {
-            Label(replacing ? "Change Cover Photo" : "Add Cover Photo", systemImage: "photo.badge.plus")
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
-        }
-        .fullScreenCover(isPresented: $camera) {
-            CaptureView(room: nil, singlePhoto: picked)
-        }
     }
 }

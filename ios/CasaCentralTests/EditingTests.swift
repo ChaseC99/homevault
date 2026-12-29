@@ -5,6 +5,16 @@ import Testing
 @testable import CasaCentral
 
 extension CasaCentralTests {
+    @Test func phoneFormatting() {
+        #expect("5035550123".formattedPhone == "(503) 555-0123")
+        #expect("1-503-555-0123".formattedPhone == "1 (503) 555-0123")
+        #expect("+1 503.555.0123".formattedPhone == "+1 (503) 555-0123")
+        #expect("5550123".formattedPhone == "555-0123")
+        for input in ["", "(503) 555-0123", "+44 20 7946 0958", "5035550123 ext. 4", "50355"] {
+            #expect(input.formattedPhone == input)
+        }
+    }
+
     @Test func pilotWalkthrough() throws {
         let data = try fixture()
         for i in 0..<8 {
@@ -114,5 +124,123 @@ extension CasaCentralTests {
         #expect(room.pending.count == 1 && room.items.first?.name == "Table")
         #expect(try ItemDraft.cents("") == nil)
         #expect(try ItemDraft.cents("9.2") == 920)
+    }
+}
+
+extension CasaCentralTests {
+    @Test func blankNameIsADraftAndMissingDetailsFollowEdits() throws {
+        let photo = try storage.save(Original(fixture()), room: room, role: .item)
+        let item = try storage.createItem(named: "Lamp", photos: [photo.id], in: room)
+        var draft = ItemDraft(item)
+        draft.name = "  "
+        draft.notes = "Check the shade"
+        try storage.write { try draft.apply(to: item) }
+        #expect(item.name.isEmpty && item.title == "Item 1")
+        #expect(item.notes == draft.notes)
+        #expect(item.missingDetails == ["name", "price"])
+        #expect(ItemFilter(detail: .name).results(room.items) == [item])
+        draft.name = "Standing lamp"
+        draft.price = "0"
+        try storage.write { try draft.apply(to: item) }
+        #expect(item.missingDetails.isEmpty)
+        try storage.remove([photo])
+        #expect(item.missingDetails == ["photo"])
+    }
+
+    @Test func photoDragChangesCoverButPreservesCaptureSequence() throws {
+        let data = try fixture()
+        let first = try storage.save(Original(data), room: room, role: .item)
+        let middle = try storage.save(Original(data), room: room, role: .item)
+        let last = try storage.save(Original(data), room: room, role: .item)
+        let item = try storage.createItem(named: "Chair", photos: [first.id, middle.id, last.id], in: room)
+        try storage.movePhoto(last.id, onto: first.id, in: item)
+        #expect(item.photos == [last, first, middle])
+        #expect(item.cover == last.asset)
+        storage.failNextSave = true
+        #expect(throws: InventoryError.self) { try storage.movePhoto(last.id, onto: middle.id, in: item) }
+        #expect(item.photos == [last, first, middle])
+        try storage.movePhoto(last.id, onto: middle.id, in: item)
+        #expect(item.photos == [first, middle, last])
+        #expect(item.cover == first.asset)
+        try storage.remove(item)
+        #expect(room.pending == [first, middle, last])
+    }
+
+    @Test func movingPhotosBetweenRoomsPreservesOriginalsAndRejectsStaleSelections() throws {
+        let office = try #require(storage.addRooms([RoomPlan(kind: "Office", name: "Office")], to: home).first)
+        let original = try Original(fixture())
+        let first = try storage.save(original, room: room, role: .item)
+        let second = try storage.save(Original(fixture()), room: room, role: .item)
+        let ids: Set<UUID> = [second.id, first.id]
+        let another = Room("Kitchen", in: Home("Elsewhere"))
+        #expect(throws: InventoryError.self) {
+            try storage.movePhotos(ids, from: room, to: another, asRoomPhotos: true)
+        }
+        try storage.movePhotos(ids, from: room, to: office, asRoomPhotos: true)
+        #expect(office.overviews == [first, second] && room.pending.isEmpty)
+        try storage.returnToQueue(first)
+        try storage.returnToQueue(second)
+        let item = try storage.createItem(named: "Chair", photos: ids, in: office)
+        let receipt = try storage.save(Original(fixture("receipt.png")), room: office, role: .receipt, item: item)
+        try storage.write { item.coverID = first.asset?.id }
+        #expect(throws: InventoryError.self) {
+            try storage.movePhotos(ids, from: office, to: room, asRoomPhotos: true)
+        }
+        #expect(throws: InventoryError.self) {
+            try storage.movePhotos([first.id, receipt.id], from: office, item: item, to: room, asRoomPhotos: true)
+        }
+        storage.failNextSave = true
+        #expect(throws: InventoryError.self) {
+            try storage.movePhotos([first.id], from: office, item: item, to: room, asRoomPhotos: false)
+        }
+        #expect(item.photos == [first, second] && item.coverID == first.asset?.id)
+        try storage.movePhotos([first.id], from: office, item: item, to: room, asRoomPhotos: false)
+        #expect(item.coverID == nil && item.cover == second.asset)
+        #expect(item.room == office && item.receipts == [receipt] && receipt.room == office)
+        #expect(room.pending == [first] && first.item == nil && first.asset?.originalData == original.data)
+    }
+
+    @Test func exteriorChangesAndReceiptNameSurviveReopen() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "store")
+        let left = try Original(fixture())
+        let right = try Original(fixture("photo-2.jpg"))
+        do {
+            let writer = try Storage(InventorySchema.open(url: url))
+            let home = Home("Park")
+            let room = Room("Den", in: home)
+            let item = Belonging(in: room)
+            writer.context.insert(home)
+            writer.context.insert(room)
+            writer.context.insert(item)
+            let link = try writer.save(Original(fixture("receipt.png")), room: room, role: .receipt, item: item)
+            try writer.write {
+                link.receiptName = "Original invoice"
+                writer.setExteriors([.new(left), .new(right)], on: home)
+            }
+            #expect(home.cover?.id == left.id)
+            let reversed = home.exteriors.reversed().map(ExteriorPhoto.saved)
+            try writer.write { writer.setExteriors(reversed, on: home) }
+            writer.failNextSave = true
+            #expect(throws: InventoryError.self) {
+                try writer.write {
+                    writer.setExteriors([], on: home)
+                    link.receiptName = "Wrong"
+                }
+            }
+            #expect(home.exteriors.map(\.id) == [right.id, left.id])
+            #expect(link.receiptName == "Original invoice")
+        }
+        let reader = try Storage(InventorySchema.open(url: url))
+        let home = try #require(reader.context.fetch(FetchDescriptor<Home>()).first)
+        #expect(home.exteriors.map(\.id) == [right.id, left.id])
+        #expect(home.cover?.originalData == right.data)
+        #expect(home.items.first?.receipts.first?.receiptName == "Original invoice")
+        try reader.write { reader.setExteriors(home.exteriors.dropFirst().map(ExteriorPhoto.saved), on: home) }
+        #expect(home.cover?.id == left.id)
+        #expect(home.assets?.count == 2)
+        #expect(home.items.first?.receipts.first?.asset?.originalData != nil)
     }
 }

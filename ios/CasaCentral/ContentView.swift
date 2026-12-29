@@ -78,18 +78,18 @@ private struct PropertiesView: View {
                             "Photograph each room, label the items, then share a PDF with your client. Your inventory stays on this device."
                         )
                     } actions: {
-                        Button("Add Property", systemImage: "plus") { adding = true }
-                            .buttonStyle(AccentButtonStyle())
+                        Button { adding = true } label: {
+                            Label("Add Property", systemImage: "plus")
+                                .font(.headline)
+                                .frame(minWidth: 170, minHeight: 28)
+                        }
+                        .buttonStyle(AccentButtonStyle())
+                        .controlSize(.large)
+                        .keyboardShortcut("n")
                     }
                     .navigationTitle("Properties")
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         NavigationFooter(settings: $settings)
-                    }
-                    .toolbar {
-                        ToolbarItem {
-                            Button("New Property", systemImage: "plus") { adding = true }
-                                .keyboardShortcut("n")
-                        }
                     }
                 }
             }
@@ -100,7 +100,7 @@ private struct PropertiesView: View {
             lastProperty = selectedID?.uuidString ?? ""
             lastRooms = lastRooms.filter { ids.contains($0.key) }
         }
-        .sheet(isPresented: $adding) { PropertyForm(first: true, saved: select) }
+        .sheet(isPresented: $adding) { PropertyForm(saved: select) }
         .sheet(isPresented: $settings) { SettingsView() }
     }
 
@@ -126,6 +126,7 @@ private struct PropertyWorkspace: View {
     @State private var roomPath: [RoomDestination] = []
     @State private var report = false
     @State private var editing = false
+    @State private var addingRooms = false
     @State private var editorBlocked = false
 
     private var sidebarSelection: Binding<PropertyDestination?> {
@@ -142,7 +143,10 @@ private struct PropertyWorkspace: View {
     var body: some View {
         NavigationSplitView {
             RoomList(
-                home: home, selection: sidebarSelection, report: $report, settings: $settings,
+                home: home, selection: sidebarSelection, report: $report, settings: $settings, adding: $addingRooms,
+                movedSelection: {
+                    if case .assignPhotos = roomPath.last { roomPath.removeLast() }
+                },
                 selectProperty: selectProperty
             )
             .disabled(editorBlocked)
@@ -152,7 +156,7 @@ private struct PropertyWorkspace: View {
             if case .room(let id) = selection, let room = home.rooms.first(where: { $0.id == id }) {
                 RoomDetail(room: room, readingPosition: $readingPositions[id], path: $roomPath).id(id)
             } else {
-                PropertyOverview(home: home, report: $report)
+                PropertyOverview(home: home, report: $report, adding: $addingRooms)
                     .toolbar {
                         Button("Edit Property", systemImage: "pencil") { editing = true }
                     }
@@ -182,6 +186,11 @@ private struct PropertyWorkspace: View {
             case .overview: lastRoom = nil
             case .room(let id): lastRoom = id
             case nil: break
+            }
+        }
+        .sheet(isPresented: $addingRooms) {
+            RoomForm(home: home) { rooms in
+                if let room = rooms.first, rooms.count == 1 { selection = .room(room.id) }
             }
         }
         .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
@@ -299,7 +308,7 @@ struct SettingsView: View {
                     NamedField("Business", text: $business)
                     NamedField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(
                         .never)
-                    NamedField("Phone", text: $phone).keyboardType(.phonePad)
+                    PhoneField(number: $phone)
                 }
                 Section("On this device") {
                     Label("Properties don’t sync between devices.", systemImage: "internaldrive")

@@ -48,11 +48,12 @@ struct ItemEditor: View {
     @State private var saved: ItemDraft
     @State private var message: String?
     @State private var errorText: String?
-    @State private var inspect: MediaAsset?
+    @State private var inspect: Assignment?
     @State private var capture: Role?
     @State private var discard = false
     @State private var loading = false
     @State private var removing = false
+    @State private var doneHeight: CGFloat = 0
 
     init(item: Belonging, appended: Binding<PhotoAddition?>) {
         self.item = item
@@ -90,35 +91,30 @@ struct ItemEditor: View {
                             }
                         }
                     }
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Item name").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-                            TextField("Item name", text: $draft.name, prompt: Text("Enter an item name"))
-                                .font(.title2.bold()).submitLabel(.done)
-                                .accessibilityLabel("Item name")
-                        }
-                        if !draft.name.trimmed.isEmpty { DetailCheck() }
-                    }
+                    ItemNameField(name: $draft.name)
                     CategoryField(value: $draft.category)
+                } footer: {
+                    MissingDetails(item: item)
                 }
                 Section("Optional details") {
-                    PurchaseFields(item: item, draft: $draft)
                     Attachments(
                         item: item, draft: $draft, capture: $capture, reader: reader, inspecting: $inspectingReceipt,
                         loading: $loading
                     )
+                    PurchaseFields(item: item, draft: $draft)
+                    SerialNumberField(item: item, draft: $draft)
                     ProductFields(item: item, draft: $draft, proxy: proxy)
                 }
             }
             .contentMargins(.top, 12, for: .scrollContent)
+            .contentMargins(.bottom, 12, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let message {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout).foregroundStyle(.red)
-                    .padding().frame(maxWidth: .infinity).background(.regularMaterial)
-            } else {
+        .padding(.bottom, doneHeight)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .overlay {
+            VStack(spacing: 0) {
+                Spacer()
                 Button {
                     if save() { dismiss() }
                 } label: {
@@ -127,7 +123,15 @@ struct ItemEditor: View {
                 .buttonStyle(AccentButtonStyle())
                 .controlSize(.large)
                 .padding(.horizontal, 20).padding(.vertical, 10)
-                .background(.bar)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { doneHeight = $0 }
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+        }
+        .safeAreaInset(edge: .top) {
+            if let message {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.red)
+                    .padding().frame(maxWidth: .infinity).background(.regularMaterial)
             }
         }
         .navigationTitle("Item Details")
@@ -135,18 +139,14 @@ struct ItemEditor: View {
         .navigationBarBackButtonHidden(message != nil || loading)
         .toolbar {
             if message != nil {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Discard") { discard = true }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Back", systemImage: "chevron.backward") { discard = true }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Retry") { _ = save() }
-                }
-            } else {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Item Actions", systemImage: "ellipsis") {
-                        moveMenu
-                        Button("Remove Item", systemImage: "trash", role: .destructive) { removing = true }
-                    }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Item Actions", systemImage: "ellipsis") {
+                    moveMenu
+                    Button("Remove Item", systemImage: "trash", role: .destructive) { removing = true }
                 }
             }
         }
@@ -157,25 +157,14 @@ struct ItemEditor: View {
             Button("Discard Changes", role: .destructive) { dismiss() }
         }
         .sheet(item: $inspectingReceipt) { link in ReceiptPreview(link: link) }
-        .sheet(item: $inspect) { asset in
-            Inspector(asset: asset) {
-                guard let link = item.photos.first(where: { $0.asset?.id == asset.id }) else { return }
-                let snapshot = try asset.originalData == nil ? nil : RemovedPhoto(link, item: item)
+        .fullScreenCover(item: $inspect) { initial in
+            let _ = storage.revision
+            PhotoReview(photos: item.photos, initial: initial.id, item: item) {
+                inspect = nil
+            } delete: { link in
+                let snapshot = try link.asset?.originalData == nil ? nil : RemovedPhoto(link, item: item)
                 try storage.remove([link])
                 removed = snapshot
-                inspect = nil
-            }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 12) {
-                    Button(item.cover?.id == asset.id ? "Current Cover" : "Set as Item Cover") {
-                        perform {
-                            try storage.write {
-                                item.coverID = asset.id
-                            }
-                            inspect = nil
-                        }
-                    }.buttonStyle(AccentButtonStyle()).disabled(item.cover?.id == asset.id)
-                }.padding()
             }
         }
         .fullScreenCover(item: $capture) { role in
@@ -256,14 +245,14 @@ private struct ItemPhotos: View {
     @Environment(Storage.self) private var storage
     let item: Belonging
     @Binding var loading: Bool
-    @Binding var inspect: MediaAsset?
+    @Binding var inspect: Assignment?
     let camera: () -> Void
     let choose: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             if !item.photos.isEmpty {
-                PhotoStrip(links: item.photos) { inspect = $0.asset }
+                PhotoStrip(links: item.photos, item: item) { inspect = $0 }
             }
             PhotoSourceMenu(loading: $loading, camera: camera) { original in
                 guard let room = item.room else { throw InventoryError("Room unavailable.") }
@@ -286,10 +275,23 @@ private struct ItemPhotos: View {
     }
 }
 
-struct DetailCheck: View {
+private struct ItemNameField: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var name: String
+
     var body: some View {
-        Image(systemName: "checkmark.circle.fill")
-            .foregroundStyle(.tint).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 3) {
+            if !name.isEmpty {
+                Text("Item name").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                    .transition(.opacity.combined(with: .offset(y: 8)))
+            }
+            TextField("Item name", text: $name)
+                .font(.title2.bold()).submitLabel(.done)
+                .accessibilityLabel("Item name")
+        }
+        .frame(minHeight: 48, alignment: .leading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: name.isEmpty)
     }
 }
 
@@ -323,7 +325,6 @@ struct DetailLabel: View {
                 }
             }
             Spacer(minLength: 0)
-            if !summary.isEmpty { DetailCheck() }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
@@ -399,7 +400,6 @@ private struct ProductFields: View {
         .onChange(of: showProduct) {
             if showProduct { withAnimation { proxy.scrollTo(Field.model, anchor: .center) } }
         }
-        SerialNumberField(item: item, value: $draft.serial)
         DisclosureGroup(isExpanded: $showNotes) {
             Picker("Condition", selection: $draft.condition) {
                 Text(draft.condition.isEmpty ? "Choose" : "Clear condition").tag("")
@@ -428,7 +428,7 @@ private struct ProductFields: View {
             if showNotes { withAnimation { proxy.scrollTo(Field.notes, anchor: .center) } }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            // The form has less room once the keyboard and Done button have settled.
+            // Keep the focused row visible after the keyboard has settled.
             if notesFocused { withAnimation { proxy.scrollTo(Field.notes, anchor: .center) } }
         }
     }
@@ -451,7 +451,6 @@ private struct CategoryField: View {
                         .submitLabel(.done)
                         .accessibilityLabel("Category")
                 }
-                if !value.trimmed.isEmpty { DetailCheck() }
             }
             .frame(minHeight: 48)
             .contentShape(.rect)

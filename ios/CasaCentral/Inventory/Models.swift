@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-enum InventoryV2: VersionedSchema {
-    static let versionIdentifier = Schema.Version(2, 0, 0)
+enum InventorySchema: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Home.self, Room.self, Belonging.self, MediaAsset.self, Assignment.self]
     }
@@ -46,6 +46,11 @@ enum InventoryV2: VersionedSchema {
     var pending: Int { rooms.reduce(0) { $0 + $1.pending.count } }
     var ready: Bool { !items.isEmpty && pending == 0 }
     var cover: MediaAsset? { assets?.first { $0.id == coverID } }
+    var exteriors: [MediaAsset] {
+        // Existing properties have only a cover ID, without a position.
+        (assets ?? []).filter { $0.id == coverID || $0.exteriorPosition != nil }
+            .sorted { ($0.exteriorPosition ?? 0, $0.id) < ($1.exteriorPosition ?? 0, $1.id) }
+    }
 }
 
 @Model final class Room {
@@ -133,6 +138,7 @@ enum Role: String, Sendable { case overview, item, receipt }
     var position = 0
     var recognizedText = ""
     var recognitionError = ""
+    var receiptName: String?
 
     init(asset: MediaAsset, room: Room, role: Role, sequence: Int) {
         self.asset = asset
@@ -151,6 +157,7 @@ enum Role: String, Sendable { case overview, item, receipt }
     var home: Home?
     var type = ""
     var captured = Date()
+    var exteriorPosition: Int?
     var width = 0
     var height = 0
     @Attribute(.externalStorage) var originalData: Data?

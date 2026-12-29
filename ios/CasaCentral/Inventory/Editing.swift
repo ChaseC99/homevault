@@ -43,9 +43,6 @@ struct ItemDraft: Equatable {
     }
 
     func apply(to item: Belonging) throws {
-        if name.trimmed.isEmpty && !item.name.trimmed.isEmpty {
-            throw InventoryError("Enter an item name.")
-        }
         guard let count = Int(quantity), (1...99999).contains(count) else {
             throw InventoryError("Quantity must be a whole number from 1 to 99,999.")
         }
@@ -111,6 +108,46 @@ extension Storage {
         for (index, photo) in photos.enumerated() {
             photo.item = item
             photo.position = start + index
+        }
+    }
+
+    /// Keep original media and capture order intact. Reject a stale drag as a whole.
+    func movePhotos(_ ids: Set<UUID>, from source: Room, item: Belonging? = nil, to destination: Room,
+                    asRoomPhotos: Bool) throws {
+        guard source.modelContext == context, destination.modelContext == context,
+            !source.isDeleted, !destination.isDeleted, let home = source.home, destination.home == home
+        else { throw InventoryError("Photos must stay within a property.") }
+        let photos: [Assignment]
+        if let item {
+            photos = item.photos.filter { ids.contains($0.id) }
+            guard item.room == source, !item.isDeleted, !ids.isEmpty, photos.count == ids.count,
+                photos.allSatisfy({ $0.room == source })
+            else { throw InventoryError("These item photos have changed.") }
+        } else {
+            photos = try photosToSort(ids, in: source)
+        }
+        try write {
+            for photo in photos {
+                if source != destination && source.coverID == photo.asset?.id { source.coverID = nil }
+                if item?.coverID == photo.asset?.id { item?.coverID = nil }
+                photo.item = nil
+                photo.room = destination
+                photo.purpose = (asRoomPhotos ? Role.overview : .item).rawValue
+            }
+        }
+    }
+
+    /// Change display and report order without changing the room's capture sequence.
+    func movePhoto(_ source: UUID, onto destination: UUID, in item: Belonging) throws {
+        var photos = item.photos
+        guard source != destination,
+            let from = photos.firstIndex(where: { $0.id == source }),
+            let to = photos.firstIndex(where: { $0.id == destination })
+        else { return }
+        photos.insert(photos.remove(at: from), at: to)
+        try write {
+            for (position, link) in photos.enumerated() { link.position = position }
+            item.coverID = photos.first?.asset?.id
         }
     }
 

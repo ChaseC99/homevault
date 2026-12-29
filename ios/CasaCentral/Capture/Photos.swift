@@ -55,6 +55,7 @@ struct Thumbnail: View {
 struct Inspector: View {
     @Environment(\.dismiss) private var dismiss
     let asset: MediaAsset
+    let title: String
     var deleteName = "Photo"
     var onDelete: (() throws -> Void)?
     @State private var scale: CGFloat = 1
@@ -63,6 +64,8 @@ struct Inspector: View {
         NavigationStack {
             ZoomablePhoto(asset: asset, scale: $scale)
                 .background(.black)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if let onDelete {
                         ToolbarItem(placement: .topBarLeading) {
@@ -70,9 +73,6 @@ struct Inspector: View {
                         }
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button("Zoom", systemImage: "plus.magnifyingglass") {
-                            scale = scale >= 8 ? 1 : scale * 2
-                        }
                         Button("Done") { dismiss() }
                     }
                 }
@@ -132,29 +132,6 @@ struct DeleteMediaMenu: View {
             Text("The original is kept only if used elsewhere.")
         }
         .problem($error)
-    }
-}
-
-struct CoverImage: View {
-    let asset: MediaAsset
-    @State private var image: CGImage?
-
-    var body: some View {
-        Color.accentColor.opacity(0.08)
-            .aspectRatio(2.25, contentMode: .fit)
-            .overlay {
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "photo").foregroundStyle(.secondary)
-                }
-            }.clipped()
-            .task(id: asset.id) {
-                image = nil
-                guard let data = asset.originalData else { return }
-                let result = await Task.detached { Original.thumbnail(data, size: 1440) }.value
-                if !Task.isCancelled { image = result }
-            }
     }
 }
 
@@ -245,6 +222,7 @@ struct PhotoStrip: View {
     let links: [Assignment]
     var selectedID: UUID?
     var side: CGFloat = 94
+    var item: Belonging?
     let open: (Assignment) -> Void
     private let spacing: CGFloat = 10
 
@@ -270,6 +248,7 @@ struct PhotoStrip: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .modifier(ItemPhotoDrag(item: item, link: link))
                     .accessibilityLabel(label(for: index))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .id(link.id)
@@ -283,7 +262,7 @@ struct PhotoStrip: View {
     }
 
     private func label(for index: Int) -> Text {
-        if selectedID != nil {
+        if selectedID != nil && item == nil {
             return index == 0 ? Text("Room cover") : Text("Room photo \(index + 1)")
         }
         return index == 0 ? Text("View cover photo") : Text("View photo \(index + 1)")

@@ -216,6 +216,18 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         }
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-testInventory") {
+                if let text = ProcessInfo.processInfo.environment["TEST_CAMERA_TEXT"] {
+                    let page = UIGraphicsImageRenderer(size: CGSize(width: 480, height: 640))
+                    let bytes = page.pngData { context in
+                        UIColor.white.setFill()
+                        context.fill(CGRect(x: 0, y: 0, width: 480, height: 640))
+                        (text as NSString).draw(at: CGPoint(x: 28, y: 28), withAttributes: [
+                            .font: UIFont.systemFont(ofSize: 24), .foregroundColor: UIColor.black,
+                        ])
+                    }
+                    done(Result { try Original(bytes) })
+                    return
+                }
                 let example = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 100)).image { ctx in
                     UIColor.systemTeal.setFill()
                     ctx.fill(CGRect(x: 0, y: 0, width: 160, height: 100))

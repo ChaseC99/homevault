@@ -29,18 +29,12 @@ struct Attachments: View {
     @Binding var loading: Bool
 
     var body: some View {
+        let _ = storage.revision
         let receipts = item.receipts
         if !receipts.isEmpty {
             DisclosureGroup(isExpanded: $expanded) {
-                ForEach(Array(receipts.enumerated()), id: \.element.id) { index, link in
-                    Button {
-                        inspecting = link
-                    } label: {
-                        Label(
-                            "Receipt \(index + 1)",
-                            systemImage: link.asset?.type == "com.adobe.pdf" ? "doc" : "photo")
-                    }
-                    Suggestions(link: link, draft: $draft, reader: reader)
+                ForEach(receipts) { link in
+                    ReceiptRow(link: link, draft: $draft, reader: reader) { inspecting = link }
                 }
             } label: {
                 DetailLabel(
@@ -56,13 +50,21 @@ struct Attachments: View {
             }, imported: attach) {
                 Button("Choose from Files", systemImage: "doc.badge.plus") { importing = true }
             } label: {
-                HStack(spacing: 12) {
-                    DetailIcon(symbol: "receipt", color: .blue)
-                    Text("Add Receipt")
-                    Spacer()
-                    Image(systemName: "plus.circle").accessibilityHidden(true)
+                if receipts.isEmpty {
+                    HStack(spacing: 12) {
+                        DetailIcon(symbol: "receipt", color: .blue)
+                        Text("Add Receipt")
+                        Spacer()
+                        Image(systemName: "plus.circle").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44).contentShape(.rect)
+                } else {
+                    Label("Add Receipt", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(.tint.opacity(0.1), in: Capsule())
+                        .padding(.leading, 28).padding(.vertical, 4)
                 }
-                .frame(minHeight: 44).contentShape(.rect)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
                 do {
@@ -90,14 +92,21 @@ struct Attachments: View {
 struct SerialNumberField: View {
     @Environment(Storage.self) private var storage
     let item: Belonging
-    @Binding var value: String
+    @Binding var draft: ItemDraft
     @State private var camera = false
     @State private var libraryLoading = false
     @State private var choosing = false
     @FocusState private var editing: Bool
     @State private var scan: Scan?
-    @State private var text: String?
+    @State private var result: ScanResult?
     @State private var error: String?
+
+    private struct ScanResult {
+        let id: UUID
+        let preview: Data
+        let text: String
+        let fields: ProductFieldsScan
+    }
 
     private struct Scan: Identifiable {
         let id = UUID()
@@ -111,7 +120,7 @@ struct SerialNumberField: View {
                 DetailIcon(symbol: "barcode", color: .purple)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Serial number").accessibilityHidden(true)
-                    TextField("Serial number", text: $value, prompt: Text("Enter number"))
+                    TextField("Serial number", text: $draft.serial, prompt: Text("Enter number"))
                         .font(.subheadline).foregroundStyle(editing ? .primary : .secondary)
                         .autocorrectionDisabled().focused($editing)
                         .accessibilityLabel("Serial number")
@@ -119,7 +128,6 @@ struct SerialNumberField: View {
                 .contentShape(.rect)
                 .onTapGesture { editing = true }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                if !value.trimmed.isEmpty { DetailCheck() }
                 if scan != nil {
                     ProgressView().accessibilityLabel("Reading serial number")
                 } else {
@@ -143,18 +151,25 @@ struct SerialNumberField: View {
                             Text("Scan")
                         }
                         .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .background(.tint.opacity(0.1), in: Capsule())
                         .frame(minHeight: 44).contentShape(.rect).fixedSize()
                     }
                 }
             }
-            if let text, scan == nil {
-                SerialSuggestion(text: text) { candidate in
-                    if let candidate { value = candidate }
-                    self.text = nil
+            if let result, scan == nil {
+                Divider()
+                HStack {
+                    ScanThumbnail(id: result.id, data: { result.preview })
+                    Text("Label scan").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Dismiss scan", systemImage: "xmark.circle.fill") { self.result = nil }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        .foregroundStyle(.secondary).frame(width: 44, height: 44)
                 }
+                ProductSuggestions(fields: result.fields, text: result.text, draft: $draft)
             }
         }
-        .onChange(of: value) { text = nil }
         .fullScreenCover(isPresented: $camera) {
             if let room = item.room {
                 CaptureView(room: room, singlePhoto: { scan = Scan(data: $0.data) })
@@ -166,7 +181,7 @@ struct SerialNumberField: View {
         }
         .task(id: scan?.id) {
             guard let scan else { return }
-            text = nil
+            result = nil
             do {
                 let result = try await Recognition.read(scan.data, pdf: false)
                 try Task.checkCancellation()
@@ -176,7 +191,8 @@ struct SerialNumberField: View {
                         photo.recognitionError = result.isEmpty ? "No text found." : ""
                     }
                 }
-                text = result
+                self.result = ScanResult(
+                    id: scan.id, preview: scan.data, text: result, fields: ProductFieldsScan(result))
             } catch {
                 if Task.isCancelled { return }
                 self.error = error.localizedDescription
@@ -195,27 +211,30 @@ struct SerialNumberField: View {
     }
 }
 
-private struct SerialSuggestion: View {
+private struct ProductSuggestions: View {
+    let fields: ProductFieldsScan
     let text: String
-    let finish: (String?) -> Void
+    @Binding var draft: ItemDraft
 
     var body: some View {
-        HStack {
-            if let candidate = ReceiptFields.serial(text) {
-                Button("Use \(candidate)") { finish(candidate) }
-            } else {
-                Text(text.isEmpty ? "No text found. Try a closer photo." : "No clear serial number found.")
-                    .foregroundStyle(.secondary).font(.subheadline)
+        if let serial = fields.serial {
+            if draft.serial != serial {
+                ScanSuggestion(action: "Set serial number", value: serial) { draft.serial = serial }
             }
-            Spacer()
-            Button("Dismiss scan", systemImage: "xmark.circle.fill") { finish(nil) }
-                .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
+        } else {
+            Text(text.isEmpty ? "No text found. Try a closer photo." : "No clear serial number found.")
+                .foregroundStyle(.secondary).font(.subheadline)
         }
-        .buttonStyle(.borderless)
+        if let brand = fields.brand, draft.brand != brand {
+            ScanSuggestion(action: "Set brand", value: brand) { draft.brand = brand }
+        }
+        if let model = fields.model, draft.model != model {
+            ScanSuggestion(action: "Set model", value: model) { draft.model = model }
+        }
         if !text.isEmpty {
             DisclosureGroup("Extracted text") {
                 Text(text).font(.footnote).textSelection(.enabled)
-            }
+            }.font(.subheadline)
         }
     }
 }
@@ -256,13 +275,15 @@ struct ReceiptPreview: View {
     let link: Assignment
     @State private var exporting = false
     @State private var error: String?
+    @State private var fields = ReceiptFields("")
 
     var body: some View {
         VStack {
             if let asset = link.asset, let data = asset.originalData {
+                let title = fields.title(customName: link.receiptName, pdf: asset.type == "com.adobe.pdf")
                 if asset.type == "com.adobe.pdf", let pdf = PDFDocument(data: data) {
                     NavigationStack {
-                        PDFPreview(document: pdf).navigationTitle("Receipt")
+                        PDFPreview(document: pdf).navigationTitle(title)
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar {
                                 ToolbarItem(placement: .topBarLeading) {
@@ -272,13 +293,13 @@ struct ReceiptPreview: View {
                             }
                     }
                 } else {
-                    Inspector(asset: asset, deleteName: "Receipt", onDelete: remove)
+                    Inspector(asset: asset, title: title, deleteName: "Receipt", onDelete: remove)
                 }
                 let type = UTType(asset.type) ?? .data
                 Button("Save Original", systemImage: "square.and.arrow.down") { exporting = true }
                     .fileExporter(
                         isPresented: $exporting, document: OriginalFile(data: data), contentType: type,
-                        defaultFilename: "Receipt-\(link.sequence + 1)"
+                        defaultFilename: link.receiptName ?? "Receipt-\(link.sequence + 1)"
                     ) { result in
                         if case .failure(let problem) = result { error = problem.localizedDescription }
                     }.problem($error)
@@ -286,70 +307,12 @@ struct ReceiptPreview: View {
                 ContentUnavailableView("Original unavailable", systemImage: "doc")
             }
         }
+        .onChange(of: link.recognizedText, initial: true) { fields = ReceiptFields(link.recognizedText) }
     }
 
     private func remove() throws {
         try storage.remove([link])
         dismiss()
-    }
-}
-
-private struct Suggestions: View {
-    @Environment(Storage.self) private var storage
-    let link: Assignment
-    @Binding var draft: ItemDraft
-    let reader: ReceiptReader
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if reader.pending.contains(link.id) {
-                ProgressView("Reading…")
-            } else {
-                Button(
-                    link.recognizedText.isEmpty && link.recognitionError.isEmpty ? "Read Text" : "Read Again",
-                    systemImage: "text.viewfinder",
-                    action: { reader.read(link, storage: storage, draft: $draft) }
-                )
-            }
-            if !link.recognitionError.isEmpty {
-                Text(link.recognitionError).foregroundStyle(.secondary).font(.caption)
-            }
-            if !link.recognizedText.isEmpty {
-                let parsed = ReceiptFields(link.recognizedText)
-                if let store = parsed.store { Button("Use store \(store)") { draft.store = store } }
-                if let date = parsed.date { Button("Use date \(date)") { draft.purchased = date } }
-                if let total = parsed.total {
-                    ReceiptPrice(total: total, draft: $draft)
-                }
-                DisclosureGroup("Extracted text") {
-                    Text(link.recognizedText).font(.footnote).textSelection(.enabled)
-                }
-            }
-        }
-        .buttonStyle(.borderless)
-    }
-}
-
-struct ReceiptPrice: View {
-    let total: Int
-    @Binding var draft: ItemDraft
-
-    static func price(cents: Int, units: Int) -> String {
-        let value = cents / units + (cents % units * 2 >= units ? 1 : 0)
-        return (Decimal(value) / 100).description
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Receipt total \((Decimal(total) / 100).usd)").bold()
-            Text("Use only if this receipt covers this item alone.").font(.footnote).foregroundStyle(
-                .secondary)
-            Button("Use as Unit Price") { draft.price = Self.price(cents: total, units: 1) }
-            if let count = Int(draft.quantity), (2...99999).contains(count) {
-                Button("Divide by \(count)") { draft.price = Self.price(cents: total, units: count) }
-                Text("Rounds the unit price to the nearest cent.").font(.caption).foregroundStyle(.secondary)
-            }
-        }
     }
 }
 

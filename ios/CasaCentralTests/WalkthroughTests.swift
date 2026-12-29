@@ -114,7 +114,8 @@ extension CasaCentralTests {
         b.cents = 200
         let items = [a, b, c]
         var filter = ItemFilter()
-        #expect(filter.results(items) == [a, b, c])
+        #expect(filter.results(items) == [c, b, a])
+        #expect(ItemFilter(category: "Decor").results(items) == [b, a])
         filter.order = .cheap
         #expect(filter.results(items) == [a, b, c])
         filter.order = .costly
@@ -139,6 +140,7 @@ extension CasaCentralTests {
         storage.context.insert(item)
         let original = try Original(fixture("receipt-two-pages.pdf"), allowPDF: true)
         let link = try storage.save(original, room: room, role: .receipt, item: item)
+        try storage.write { link.receiptName = "Desk invoice" }
         var form = ItemDraft(item)
         form.store = "My store"
         form.price = "123.45"
@@ -149,6 +151,7 @@ extension CasaCentralTests {
         #expect(!link.recognizedText.isEmpty)
         #expect(link.asset?.originalData == original.data)
         #expect(form.store == "My store" && form.price == "123.45")
+        #expect(link.receiptName == "Desk invoice")
         #expect(form.purchased == "2026-11-21")
     }
 

@@ -6,35 +6,92 @@ struct ReceiptFields {
     var store: String?
     var date: String?
     var total: Int?
+    var reference: String?
 
     init(_ text: String) {
         let lines = text.components(separatedBy: .newlines).map(\.trimmed).filter { !$0.isEmpty }
-        let preferred = lines.filter { $0.matches(#"(?i)\b(date|purchased|transaction)\b"#) }
-        date = (preferred + lines).lazy.compactMap(Self.purchaseDate).first
-        for line in lines.prefix(12) {
-            var name = line.replacingOccurrences(
-                of: #"(?i)^(merchant|store)\s*:\s*"#, with: "", options: .regularExpression
-            )
-            .trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-            let caps = name.groups(#"\b[A-Z][A-Z0-9'’.-]+(?:\s+(?:&\s+)?[A-Z][A-Z0-9'’.-]+)*"#)
-            if caps.count == 1, !name.matches("[A-Z][a-z]{2}") { name = caps[0][0] }
-            guard name.matches("[A-Za-z]{3}"),
-                !name.matches(
-                    #"(?i)^(receipt|invoice|date|tel|phone|www|https|thank|welcome|customer|cashier|register|transaction|order|sub\s*total|total|tax|amount|visa|mastercard)\b|^\d|\$|\d[.,]\d{2}\b|\b\d{5}\b"#
-                ),
-                Self.purchaseDate(name) == nil
-            else { continue }
-            store = String(name.prefix(180))
-            break
+        let preferred = lines.filter {
+            $0.matches(#"(?i)\b(date|purchased|transaction)\b"#)
+                && !$0.matches(#"(?i)\b(due|return|delivery|expiration|ship|print)\b"#)
         }
-        for line in lines
+        date = (preferred + lines).lazy.compactMap(Self.purchaseDate).first
+        store = Self.merchant(in: lines)
+        for line in lines.prefix(20) {
+            if let code = line.groups(
+                #"(?i)^(?:receipt|invoice|order)\s*(?:number|no\.?|id)?\s*[:#]?\s*([a-z0-9-]{3,32})\s*$"#
+            ).first?.last, code.matches("[0-9]"), Self.purchaseDate(code) == nil {
+                reference = code
+                break
+            }
+        }
+        for (index, line) in lines.enumerated()
         where line.matches(#"(?i)\b(total|amount paid|amount due)\b"#)
-            && !line.matches(#"(?i)sub\s*total|tax|savings|discount"#)
+            && !line.matches(#"(?i)sub[\s-]*total|tax|savings|discount|items|quantity|change|refund"#)
         {
-            if let amount = line.groups(#"(\d[\d,]*\.\d{2})\b"#).last?.first {
+            // Vision sometimes reads the right-aligned amount as its own observation.
+            var value = line
+            if index + 1 < lines.count, !line.matches(#"\d"#),
+                lines[index + 1].matches(#"(?i)^(?:USD\s*)?\$?\s*\d[\d,]*\.\d{2}$"#) {
+                value = lines[index + 1]
+            }
+            if total != nil && line.matches(#"(?i)\bamount due\b"#) { continue }
+            if let amount = value.groups(#"\b\d[\d,]*\.\d{2}\b"#).last?.first {
                 total = try? ItemDraft.cents(amount.replacingOccurrences(of: ",", with: ""))
             }
         }
+    }
+
+    func title(customName: String?, pdf: Bool) -> String {
+        if let name = customName?.trimmed, !name.isEmpty { return name }
+        if let store { return store }
+        if let reference { return String(localized: "Receipt #\(reference)") }
+        return pdf ? String(localized: "PDF receipt") : String(localized: "Photo receipt")
+    }
+
+    private static func merchant(in lines: [String]) -> String? {
+        // A labeled seller beats a plausible logo, payment processor or heading above it.
+        let label = #"(?i)^(?:(?:merchant|store|seller|vendor|business|company)(?: name)?\s*[:\-]|sold by\b\s*:?|(?:your )?receipt from\b|welcome to\b|thank you for shopping at\b)\s*"#
+        for (index, line) in lines.prefix(24).enumerated() where line.matches(label) {
+            let name = line.replacingOccurrences(of: label, with: "", options: .regularExpression)
+            if let merchant = cleanMerchant(name.isEmpty && index + 1 < lines.count ? lines[index + 1] : name) {
+                return merchant
+            }
+        }
+        // If the logo wasn't read, stop before product names and customer details.
+        for line in lines.prefix(10) {
+            if line.matches(#"(?i)^(?:bill(?:ed)? to|ship(?:ped)? to|qty|description|sku|item|sub[\s-]*total|total)\b|\d[.,]\d{2}\b"#) {
+                break
+            }
+            if let name = cleanMerchant(line) { return name }
+        }
+        return nil
+    }
+
+    private static func cleanMerchant(_ line: String) -> String? {
+        var name = line.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let heading = #"""
+            (?ix)^
+            (?:(?:your|sales?|gift|tax|payment|purchase|digital|original|duplicate|email|online|order|credit\s card|customer|retail)\s)?
+            (?:receipt|invoice|copy|date|time|tel|phone|fax|contact|www|https?|thank|welcome|customer|cashier|
+            register|transaction|order|purchase|payment|subtotal|total|tax|amount|visa|mastercard|amex|debit|
+            credit|cash|card|approved|auth|change|return|refund|balance|page|shipping|billing|address|price|
+            quantity|member|loyalty|rewards|clerk|associate|terminal|store|merchant|seller|vendor)\b
+            """#
+        guard !name.matches(heading) else { return nil }
+        name = name.replacingOccurrences(
+            of: #"(?i)\s+(?:[-–—|]\s*)?(?:(?:store|location|branch)\s*(?:no\.?|number)?\s*\d+|#\s*\d+|(?:sales |tax )?(?:receipt|invoice)(?:\s*#?\s*\d+)?)$"#,
+            with: "", options: .regularExpression)
+        guard (2...70).contains(name.count), name.filter(\.isLetter).count >= 2,
+            !name.matches(#"(?i)^\d+\s|[@$:=/]|\b\d{4,}\b|\d[.,]\d{2}\b|\d{3}[-. )]+\d{3}|\.(?:com|net|org)\b|,\s*[a-z]{2}$"#),
+            purchaseDate(name) == nil
+        else { return nil }
+        // Recover an all-caps logo surrounded by small, stray OCR fragments.
+        let caps = name.groups(#"\b[A-Z][A-Z0-9'’.-]+(?:\s+(?:&\s+)?[A-Z][A-Z0-9'’.-]+)*"#)
+        if caps.count == 1, name.matches("[a-z]"), !name.matches("[A-Z][a-z]{2}") {
+            name = caps[0][0]
+        }
+        return name
     }
 
     static func purchaseDate(_ line: String) -> String? {
@@ -71,6 +128,7 @@ struct ReceiptFields {
         ).first?.last, code.matches("[0-9]") {
             return code
         }
+        guard !text.matches(#"(?i)\b(?:model|m/n|sku|part|brand|manufacturer)\b"#) else { return nil }
         let candidates = text.components(separatedBy: .whitespacesAndNewlines)
             .filter { $0.matches("(?i)^[A-Z0-9][A-Z0-9_-]{4,}$") && $0.matches("[0-9]") }
         return candidates.count == 1 ? candidates.first : nil
@@ -122,5 +180,27 @@ enum Recognition {
         } onCancel: {
             task.cancel()
         }
+    }
+}
+
+/// Only offer labeled product details. A model code alone isn't a serial number.
+struct ProductFieldsScan {
+    let serial: String?
+    let model: String?
+    let brand: String?
+
+    init(_ text: String) {
+        let fields = text.groups(
+            #"(?i)\b(brand|manufacturer|make|model(?:\s+(?:name|number|no\.?))?|m\/n|serial(?:\s+(?:number|no\.?))?|s\s*/\s*n|sn|sku|part\s*(?:no\.?|number))\s*[:#-]?\s*(.+?)(?=[\r\n]|\s+(?:brand|manufacturer|make|model|m/n|serial|s\s*/\s*n|sn|sku|part|made in)\b|$)"#
+        )
+        func value(_ labels: String) -> String? {
+            guard let match = fields.first(where: { $0[1].matches(labels) }) else { return nil }
+            let value = match[2].trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ",;|")))
+            guard (2...80).contains(value.count), value.matches("[a-zA-Z0-9]") else { return nil }
+            return value
+        }
+        model = value(#"(?i)^(model|m/n)"#)
+        brand = value(#"(?i)^(brand|manufacturer|make)"#)
+        serial = ReceiptFields.serial(text)
     }
 }

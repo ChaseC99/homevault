@@ -4,15 +4,14 @@ import SwiftUI
 struct PropertyForm: View {
     @Environment(Storage.self) private var storage
     @Environment(\.dismiss) private var dismiss
-    var first = false
     var home: Home?
     var saved: (UUID) -> Void
     @State private var name = ""
     @State private var start = ""
     @State private var end = ""
     @State private var loaded = false
-    @State private var photo: Original?
-    @State private var clearCover = false
+    @State private var photos: [ExteriorPhoto] = []
+    @State private var coverID: UUID?
     @State private var loading = false
     @State private var deleting = false
     @State private var address = ""
@@ -27,25 +26,9 @@ struct PropertyForm: View {
                 Section {
                     NamedField("Property name", text: $name, prompt: "Enter a property name")
                     AddressField(address: $address)
-                } footer: {
-                    if first { Text("Properties don’t sync between devices.") }
                 }
-                Section("Exterior") {
-                    if let data = photo?.data ?? (clearCover ? nil : home?.cover?.originalData),
-                        let image = Original.thumbnail(data, size: 640)
-                    {
-                        Image(decorative: image, scale: 1).resizable().scaledToFit().frame(maxHeight: 150)
-                        Button("Remove Photo", role: .destructive) {
-                            photo = nil
-                            clearCover = true
-                        }
-                    }
-                    ExteriorPhotoMenu(
-                        replacing: photo != nil || (!clearCover && home?.cover != nil), loading: $loading
-                    ) { original in
-                        photo = original
-                        clearCover = false
-                    }
+                Section("Exterior photos") {
+                    ExteriorEditor(photos: $photos, coverID: $coverID, loading: $loading)
                 }
                 Section("Walkthrough") {
                     CalendarField(label: "Start date", value: $start)
@@ -55,7 +38,7 @@ struct PropertyForm: View {
                     NamedField("Client name", text: $client)
                     NamedField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(
                         .emailAddress)
-                    NamedField("Phone", text: $phone).keyboardType(.phonePad)
+                    PhoneField(number: $phone)
                 }
                 if let home {
                     Button("Delete Property", role: .destructive) { deleting = true }
@@ -73,6 +56,7 @@ struct PropertyForm: View {
                 guard !loaded else { return }
                 loaded = true
                 if let home {
+                    photos = home.exteriors.map(ExteriorPhoto.saved)
                     start = home.start
                     end = home.end
                     name = home.name
@@ -102,7 +86,11 @@ struct PropertyForm: View {
                 if !start.isEmpty && !end.isEmpty && start > end {
                     throw InventoryError("End date must be on or after the start date.")
                 }
-                if photo != nil || clearCover { storage.setExterior(photo, on: property) }
+                var ordered = photos
+                if let index = ordered.firstIndex(where: { $0.id == coverID }) {
+                    ordered.move(fromOffsets: [index], toOffset: 0)
+                }
+                storage.setExteriors(ordered, on: property)
                 property.start = start
                 property.end = end
                 property.name = name.trimmed
@@ -118,12 +106,14 @@ struct PropertyForm: View {
 }
 
 struct RoomList: View {
+    @Environment(Storage.self) private var storage
     let home: Home
     @Binding var selection: PropertyDestination?
     @Binding var report: Bool
     @Binding var settings: Bool
+    @Binding var adding: Bool
+    let movedSelection: () -> Void
     let selectProperty: (UUID) -> Void
-    @State private var adding = false
     @State private var showingProperties = false
     @State private var columnWidth: CGFloat = 320
     @State private var search = ""
@@ -141,6 +131,7 @@ struct RoomList: View {
     }
 
     var body: some View {
+        let _ = storage.revision
         VStack(spacing: 0) {
             List(selection: $selection) {
                 NavigationLink(value: PropertyDestination.overview) {
@@ -189,6 +180,7 @@ struct RoomList: View {
                                 }
                             }
                         }
+                        .modifier(RoomPhotoDrop(destination: room, movedSelection: movedSelection))
                     }
                     Button("Add Rooms", systemImage: "plus") { adding = true }
                 }
@@ -219,11 +211,10 @@ struct RoomList: View {
                 selectProperty(id)
             }
         }
-        .sheet(isPresented: $adding) {
-            RoomForm(home: home) { rooms in
+        .onChange(of: home.rooms.count) { old, new in
+            if new > old {
                 search = ""
                 pendingOnly = false
-                if let room = rooms.first, rooms.count == 1 { selection = .room(room.id) }
             }
         }
     }
@@ -257,15 +248,15 @@ struct RoomForm: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Adding to \(home.name)").font(.headline)
                         HStack {
-                            TextField("Custom room name", text: $custom).textFieldStyle(.roundedBorder)
+                            TextField("Custom room name", text: $custom).textFieldStyle(.plain)
                                 .submitLabel(.done)
                                 .onSubmit { if !custom.trimmed.isEmpty { add("Custom", name: custom) } }
                             Button("Add") { add("Custom", name: custom) }.disabled(custom.trimmed.isEmpty)
                         }
-                        Text("Tap a room more than once to add numbered rooms.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 50)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
                         let existing = Dictionary(grouping: home.rooms, by: \.kind)
                         let additions = Dictionary(grouping: plans, by: \.kind)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
@@ -313,7 +304,7 @@ struct RoomForm: View {
                     }.buttonStyle(AccentButtonStyle()).controlSize(.large).disabled(plans.isEmpty)
                 }.padding().background(.bar)
             }
-            .navigationTitle("Add Rooms")
+            .navigationTitle("Add Rooms to \(home.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .problem($error)
@@ -331,15 +322,16 @@ private struct RoomTile: View {
     let count: Int
     let added: Int
     let add: () -> Void
+    @ScaledMetric(relativeTo: .title3) private var iconHeight = 28
 
     var body: some View {
         Button(action: add) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Image(systemName: RoomForm.symbol(kind)).font(.title3)
+                    Image(systemName: RoomForm.symbol(kind)).font(.title3).frame(height: iconHeight)
                     Spacer(minLength: 2)
                     if added > 0 {
-                        Label("\(added)", systemImage: "checkmark")
+                        Text("+ \(added)").monospacedDigit()
                             .foregroundStyle(Color(uiColor: .systemBackground))
                             .font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 3)
                             .background(.tint, in: Capsule())
@@ -347,8 +339,8 @@ private struct RoomTile: View {
                         Image(systemName: "plus").font(.caption)
                     }
                 }.foregroundStyle(.tint)
-                Text(kind).font(.subheadline.bold())
-                Text("\(count) in home").font(.caption).foregroundStyle(.secondary)
+                Text(kind).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
+                Text("\(count) in home").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(
@@ -369,6 +361,7 @@ private struct RoomTile: View {
 struct PropertyOverview: View {
     let home: Home
     @Binding var report: Bool
+    @Binding var adding: Bool
 
     var body: some View {
         List {
@@ -377,7 +370,7 @@ struct PropertyOverview: View {
                 Section("Client") {
                     if !home.client.isEmpty { LabeledContent("Name", value: home.client) }
                     if !home.email.isEmpty { LabeledContent("Email", value: home.email) }
-                    if !home.phone.isEmpty { LabeledContent("Phone", value: home.phone) }
+                    if !home.phone.isEmpty { LabeledContent("Phone", value: home.phone.formattedPhone) }
                 }
             }
             if !home.start.isEmpty || !home.end.isEmpty {
@@ -390,6 +383,14 @@ struct PropertyOverview: View {
                         LabeledContent("End date", value: end.formatted(date: .abbreviated, time: .omitted))
                     }
                 }
+            }
+            Section {
+                Button { adding = true } label: {
+                    Label("Add Rooms", systemImage: "plus").fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AccentButtonStyle()).controlSize(.large)
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
         }
         .navigationTitle("Overview")
@@ -406,22 +407,18 @@ private struct PropertySummary: View {
         let _ = storage.revision
         let items = home.items
         Section {
-            if let cover = home.cover {
-                CoverImage(asset: cover).listRowInsets(EdgeInsets())
+            let exteriors = home.exteriors
+            if !exteriors.isEmpty && !loading {
+                ExteriorGallery(photos: exteriors).listRowInsets(EdgeInsets())
             } else {
-                ExteriorPhotoMenu(replacing: false, loading: $loading) { original in
-                    try storage.write { storage.setExterior(original, on: home) }
+                ExteriorPhotoMenu(empty: true, loading: $loading) { original in
+                    try storage.write {
+                        storage.setExteriors(home.exteriors.map(ExteriorPhoto.saved) + [.new(original)], on: home)
+                    }
                 }
             }
-            if !home.address.trimmed.isEmpty, let maps = URL(string: "https://maps.apple.com/") {
-                Link(destination: maps.appending(queryItems: [URLQueryItem(name: "q", value: home.address)]))
-                {
-                    HStack {
-                        Label(home.address, systemImage: "mappin")
-                        Spacer()
-                        Image(systemName: "arrow.up.right.square")
-                    }.font(.subheadline).foregroundStyle(.tint)
-                }.accessibilityHint("Open in Maps")
+            if !home.address.trimmed.isEmpty {
+                PropertyMap(address: home.address)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Recorded value").font(.caption).foregroundStyle(.secondary)

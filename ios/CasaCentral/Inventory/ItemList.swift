@@ -54,7 +54,8 @@ struct ItemFilter: Equatable {
                 || [item.title, item.serial, item.category, item.brand, item.modelName, item.notes]
                     .joined(separator: " ").localizedStandardContains(query)
         }
-        guard order != .added else { return matches }
+        // Room.items stays in ascending number order for numbering and PDF pagination.
+        guard order != .added else { return matches.reversed() }
         return matches.sorted { a, b in
             switch order {
             case .cheap, .costly:
@@ -201,6 +202,7 @@ struct ItemRow: View {
                         }
                     }
                     .foregroundStyle(.secondary)
+                    MissingDetails(item: item)
                 }
                 .font(.subheadline)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,5 +214,28 @@ struct ItemRow: View {
                 }
             }
         }
+    }
+}
+
+struct MissingDetails: View {
+    let item: Belonging
+
+    var body: some View {
+        let details = item.missingDetails
+        if !details.isEmpty {
+            Text("Missing \(details.formatted(.list(type: .and)))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension Belonging {
+    var missingDetails: [String] {
+        var missing: [String] = []
+        if ItemFilter.DetailFilter.name.includes(self) { missing.append(String(localized: "name")) }
+        if ItemFilter.DetailFilter.photo.includes(self) { missing.append(String(localized: "photo")) }
+        if ItemFilter.DetailFilter.price.includes(self) { missing.append(String(localized: "price")) }
+        return missing
     }
 }

@@ -50,7 +50,7 @@ Run this separately on iPhone and iPad with a sample property. After the develop
 
 ## Proposed experience
 
-The organizer picks a device for a home, captures the rooms without typing, labels the photos later, reviews details with the client and shares a PDF. Explain the choice once when creating the first property with **“Properties don’t sync between devices.”** Keep core work usable in airplane mode.
+The organizer picks a device for a home, captures the rooms without typing, labels the photos later, reviews details with the client and shares a PDF. Keep the device storage explanation in **Settings**. Keep core work usable in airplane mode.
 
 | Task | iPhone or narrow window | Wide iPad window |
 | --- | --- | --- |
@@ -68,11 +68,11 @@ Use the working [PWA](README.md#workflow) at `e3c678e` and its tests for behavio
 
 | Workflow | Behavior to preserve | Reference |
 | --- | --- | --- |
-| Setup | A home can have an exterior photo, address, walkthrough dates and optional client details. Offer Maps address suggestions, allow manual entry offline and open the saved address in Maps. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
+| Setup | A home can have multiple exterior photos with one report cover, an address, walkthrough dates and optional client details. Offer Maps address suggestions, allow manual entry offline and preview the saved address in Maps. Omit insurance fields. Keep organizer details available for reports. | [Setup](src/components/Setup.tsx) |
 | Rooms | Add numbered presets or custom rooms in order. Change the cover, rename, search, filter and sort. Confirm deletion by name and preserve files still used elsewhere. | [Inventory journeys](tests/e2e/inventory.spec.ts) |
 | Camera | Start room capture from the current room. Offer the camera wherever photos can be imported. Separate overview and item capture. Save each shot immediately. Photos to Sort contribute no item or dollar value. | [Capture](src/components/Capture.tsx) |
 | Label | Select photos in Assign Photos. Only **Create Item** with a name or **Add to Existing Item** assigns them. Confirm **Remove Item** before removing the record and its receipts and returning the photos to the room in capture order. Undoing an append keeps the existing item. | [Labeling tests](tests/e2e/sorting.spec.ts) |
-| Item details | Require a name at creation. Autosave valid edits and retain invalid edits for correction. Show saved values in expandable groups and let the organizer filter by missing details. Support adding photos, category suggestions, cover changes and moves with receipts between rooms in the same property. | [Editor](ios/CasaCentral/Inventory/ItemEditor.swift) |
+| Item details | Require a name at creation and allow clearing it later. Autosave valid edits and retain invalid edits for correction. Show saved values in expandable groups and let the organizer filter by missing details. Support adding photos, category suggestions, cover changes and moves with receipts between rooms in the same property. | [Editor](ios/CasaCentral/Inventory/ItemEditor.swift) |
 | Money | Store USD cents per unit and multiply once by quantity. An unknown price differs from zero. Include recorded draft values. An inventory is ready when it has items and no photos await sorting. | [Model tests](ios/CasaCentralTests/EditingTests.swift) |
 | Receipts and serials | Keep originals and text even if recognition fails. Offer suggestions for human review. Never infer a unit price from a total. Support multipage PDF preview and retry. | [Parsing](src/lib/receipt-parser.ts) · [Workflow tests](tests/e2e/workflow.spec.ts) |
 | Reports | Enable PDF generation once the home has an item, including a draft. Keep capture and editing in the room. Cover, room overview photos, item and unassigned photos, and receipts are independent options. Include recorded details on partial items. Print unassigned photos after that room's items when enabled. | [Report builder](src/components/Reports.tsx) · [PDF tests](tests/report.test.ts) |

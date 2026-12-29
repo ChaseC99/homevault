@@ -32,7 +32,7 @@ struct CasaCentralApp: App {
             #if DEBUG
                 testing = ProcessInfo.processInfo.arguments.contains("-testInventory")
             #endif
-            let opened = try Storage(InventoryV2.open(memory: testing))
+            let opened = try Storage(InventorySchema.open(memory: testing))
             #if DEBUG
                 if testing && ProcessInfo.processInfo.arguments.contains("-longRoom") {
                     try opened.write {

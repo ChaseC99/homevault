@@ -16,10 +16,9 @@ struct CaptureView: View {
     @State private var busy = false
     @State private var failed: Original?
     @State private var message: String?
-    @State private var inspected: Assignment?
+    @State private var inspected: UUID?
     @State private var camera = Camera()
     @State private var shutter = 0
-    @State private var lastSave: UUID?
 
     private var available: Bool {
         phase == .active && !choosing && !busy && photos.isEmpty && failed == nil && message == nil && inspected == nil
@@ -46,8 +45,12 @@ struct CaptureView: View {
             let controls = landscape
                 ? AnyLayout(ZStackLayout(alignment: .bottomTrailing))
                 : AnyLayout(VStackLayout(spacing: 6))
-            if inspected != nil {
-                CaptureReview(photos: roll, room: room?.name, purpose: purpose, selected: $inspected)
+            if let inspected {
+                PhotoReview(photos: roll, initial: inspected, room: room?.name, purpose: purpose) {
+                    self.inspected = nil
+                } delete: { link in
+                    try storage.remove([link])
+                }
             } else {
                 ZStack(alignment: .bottom) {
                     CameraPreview(camera: camera, shutter: shutter, enabled: canShoot)
@@ -58,11 +61,8 @@ struct CaptureView: View {
                     controls {
                         CaptureTray(
                             photos: roll, room: room?.name, purpose: purpose,
-                            toSort: item == nil && role == .item, lastSave: lastSave, busy: busy
-                        ) { photo in
-                            lastSave = nil
-                            inspected = photo
-                        }
+                            toSort: item == nil && role == .item, busy: busy
+                        ) { inspected = $0.id }
                         .disabled(!available)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, landscape ? 106 : 12)
@@ -79,7 +79,7 @@ struct CaptureView: View {
             }
         }
         .background(.black)
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
         .statusBarHidden(inspected == nil)
         .tint(.white)
         .interactiveDismissDisabled()
@@ -138,7 +138,6 @@ struct CaptureView: View {
         }
         guard let room else { throw InventoryError("Room unavailable.") }
         let link = try storage.save(original, room: room, role: role, item: item)
-        lastSave = link.id
         failed = nil
         if role == .receipt { receiptSaved?(link) }
     }
@@ -170,10 +169,8 @@ private struct CaptureTray: View {
     let room: String?
     let purpose: LocalizedStringKey
     let toSort: Bool
-    let lastSave: UUID?
     let busy: Bool
     let inspect: (Assignment) -> Void
-    @State private var confirmed = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -187,16 +184,11 @@ private struct CaptureTray: View {
                 Text(purpose).foregroundStyle(.white.opacity(0.85)).layoutPriority(1)
             } else {
                 CaptureFilmstrip(photos: photos, inspect: inspect)
-                HStack(spacing: 4) {
-                    if busy {
-                        ProgressView().controlSize(.small).accessibilityLabel("Saving")
-                    } else if confirmed {
-                        Image(systemName: "checkmark").accessibilityHidden(true)
-                    }
+                Group {
                     if toSort { Text("\(photos.count) to sort") } else { Text("\(photos.count) saved") }
                 }
                 .fontWeight(.medium)
-                .foregroundStyle(confirmed && !busy ? Color.accentColor : .white)
+                .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
                 .layoutPriority(1)
                 .padding(.trailing, 6)
@@ -208,12 +200,6 @@ private struct CaptureTray: View {
         .padding(.vertical, photos.isEmpty ? 9 : 6)
         .background(.black.opacity(0.65), in: .rect(cornerRadius: 17))
         .frame(maxWidth: 530, minHeight: 60)
-        .task(id: lastSave) {
-            guard lastSave != nil else { return }
-            confirmed = true
-            try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { confirmed = false }
-        }
     }
 }
 

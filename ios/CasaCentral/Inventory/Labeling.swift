@@ -136,11 +136,11 @@ struct AssignPhotos: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu("Photo Actions", systemImage: "ellipsis") {
-                Button("Move to Room Overviews", systemImage: "photo.on.rectangle") {
+                Button("Move to Room Photos", systemImage: "photo.stack") {
                     move(to: room, overview: true)
                 }
                 if let rooms = room.home?.rooms, rooms.count > 1 {
-                    Menu("Move to Room", systemImage: "arrowshape.turn.up.right") {
+                    Menu("Move to Another Room", systemImage: "arrowshape.turn.up.right") {
                         ForEach(rooms) { other in
                             Button(other.name) { move(to: other) }.disabled(other == room)
                         }
@@ -164,15 +164,8 @@ struct AssignPhotos: View {
     }
 
     private func move(to destination: Room, overview: Bool = false) {
-        guard let home = room.home, home.id == destination.home?.id else { return }
         do {
-            try storage.write {
-                for photo in room.pending where selected.contains(photo.id) {
-                    if photo.asset?.id == room.coverID && room != destination { room.coverID = nil }
-                    photo.room = destination
-                    if overview { photo.purpose = Role.overview.rawValue }
-                }
-            }
+            try storage.movePhotos(selected, from: room, to: destination, asRoomPhotos: overview)
             dismiss()
         } catch { self.error = error.localizedDescription }
     }
@@ -212,6 +205,7 @@ private struct SelectionCollage: View {
                         let angle = min(7, max(-7, distance * 7))
                         CollagePhoto(asset: asset, width: width, height: height)
                             .accessibilityLabel("Selected photo \(photos.count - count + index + 1)")
+                            .draggable(PhotoTransfer(photos: Set(photos.map(\.id)), source: photo.room?.id))
                             .scaleEffect(active ? zoom?.scale ?? 1 : 1, anchor: zoom?.anchor ?? .center)
                             .rotationEffect(.degrees(active ? 0 : angle))
                             .offset(x: active ? 0 : distance * spacing, y: abs(distance) * 5)

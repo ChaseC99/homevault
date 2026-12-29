@@ -7,13 +7,13 @@ import Testing
 @MainActor
 struct ReportTests {
     @Test func layoutReference() async throws {
-        let storage = try Storage(InventoryV2.open(memory: true))
+        let storage = try Storage(InventorySchema.open(memory: true))
         let home = Home("Nguyen residence")
         storage.context.insert(home)
         home.address = "412 Oak Lane\nPortland, OR 97201"
         home.client = "Sample homeowner"
         home.email = "owner@example.com"
-        home.phone = "555-0100"
+        home.phone = "5035550100"
         home.start = "2026-11-18"
         home.end = "2026-11-25"
         let room = Room("Living Room", in: home)
@@ -73,6 +73,7 @@ struct ReportTests {
             #expect(strings[index].contains("Page \(index + 1) of 16"))
         }
         #expect(strings[0].contains("HOMEOWNER"))
+        #expect(strings[0].contains("(503) 555-0100"))
         #expect(!strings[0].contains("flagged") && !strings[0].contains("PARTIAL INVENTORY"))
         #expect(strings[0].contains("1 without a recorded purchase price"))
         #expect(strings[0].contains("11-18-2026"))

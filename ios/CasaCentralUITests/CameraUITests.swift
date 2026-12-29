@@ -79,13 +79,17 @@ final class CameraUITests: XCTestCase {
         screenshot("Swipe review")
         tap("Saved photo 1")
         XCTAssertTrue(app.staticTexts["1 of 3"].waitForExistence(timeout: 4))
+        tap("Delete Photo")
+        app.alerts.buttons["Delete Photo"].tap()
+        XCTAssertTrue(app.staticTexts["1 of 2"].waitForExistence(timeout: 4))
         tap("Camera")
+        XCTAssertTrue(app.staticTexts["2 to sort"].waitForExistence(timeout: 4))
         tap("Take photo")
-        XCTAssertEqual(app.buttons["Last saved photo"].value as? String, "4 saved")
+        XCTAssertEqual(app.buttons["Last saved photo"].value as? String, "3 saved")
         tap("Done")
         let queue = app.buttons["Photos to Sort"]
         XCTAssertTrue(queue.waitForExistence(timeout: 4))
-        XCTAssertEqual(queue.value as? String, "4")
+        XCTAssertEqual(queue.value as? String, "3")
     }
 
     func testZoomAndLandscapeCapture() throws {

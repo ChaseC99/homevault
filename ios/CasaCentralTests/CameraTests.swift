@@ -48,14 +48,14 @@ extension CasaCentralTests {
         let frame = try ViewfinderCrop(region: CGRect(x: 0.125, y: 0, width: 0.75, height: 1))
         let shot = try frame.original(from: image)
         do {
-            let writer = try Storage(InventoryV2.open(url: url))
+            let writer = try Storage(InventorySchema.open(url: url))
             let home = Home("Property")
             writer.context.insert(home)
             let room = Room("Living Room", in: home)
             writer.context.insert(room)
             try writer.save(shot, room: room, role: .item)
         }
-        let reader = try Storage(InventoryV2.open(url: url))
+        let reader = try Storage(InventorySchema.open(url: url))
         let saved = try #require(reader.context.fetch(FetchDescriptor<MediaAsset>()).first)
         #expect(saved.width == 2400 && saved.height == 2400)
         #expect(saved.originalData == shot.data)

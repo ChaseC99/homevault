@@ -76,3 +76,54 @@ struct AddressField: View {
         }
     }
 }
+
+struct PropertyMap: View {
+    let address: String
+    @State private var location: CLLocationCoordinate2D?
+
+    var body: some View {
+        if let maps = URL(string: "https://maps.apple.com/") {
+            Link(destination: maps.appending(queryItems: [URLQueryItem(name: "q", value: address)])) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let location {
+                        let region = MKCoordinateRegion(
+                            center: location, latitudinalMeters: 600, longitudinalMeters: 600)
+                        Map(initialPosition: .region(region), interactionModes: []) {
+                            Marker(address, coordinate: location).tint(Color.accentColor)
+                                .annotationTitles(.hidden)
+                        }
+                        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+                        .id(address)
+                        .frame(height: 148)
+                        .clipShape(.rect(cornerRadius: 12))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                    Label {
+                        Text(address).font(.subheadline).foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "mappin.circle.fill").foregroundStyle(.tint)
+                    }
+                }
+                .padding(.vertical, 4)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Open in Maps")
+            .task(id: address) {
+                location = nil
+                let request = MKLocalSearch.Request()
+                request.naturalLanguageQuery = address
+                request.resultTypes = .address
+                // Offline or unresolved addresses still open directly in Maps.
+                let response = try? await MKLocalSearch(request: request).start()
+                guard !Task.isCancelled, let match = response?.mapItems.first else { return }
+                if #available(iOS 26, *) {
+                    location = match.location.coordinate
+                } else {
+                    location = match.placemark.coordinate
+                }
+            }
+        }
+    }
+}
