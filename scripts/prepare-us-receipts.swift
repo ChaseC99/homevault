@@ -17,31 +17,45 @@ struct PreparationError: LocalizedError {
 }
 
 let tests = URL(fileURLWithPath: "ios/CasaCentralTests", isDirectory: true)
-let manifest = tests.appending(path: "Receipts/us-receipts.json")
+let retail = CommandLine.arguments.dropFirst().contains("--retail")
+let manifest = tests.appending(path: retail ? "Receipts/retail-receipts.json" : "Receipts/us-receipts.json")
 let output = tests.appending(path: "LocalUSReceipts", directoryHint: .isDirectory)
 let files = FileManager.default
+
+// Some packets contain several purchases. Fetch the packet once per invocation.
+let cache = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+try files.createDirectory(at: cache, withIntermediateDirectories: false)
+defer { try? files.removeItem(at: cache) }
+
+func download(_ url: URL) throws -> Data {
+    let key = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+    let saved = cache.appending(path: key)
+    if files.fileExists(atPath: saved.path) { return try Data(contentsOf: saved) }
+    let temporary = cache.appending(path: "download")
+    defer { try? files.removeItem(at: temporary) }
+    let curl = Process()
+    curl.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+    curl.arguments = [
+        "--proto", "=https", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
+        "--max-time", "60", "--max-filesize", "24000000", "--output", temporary.path, url.absoluteString,
+    ]
+    try curl.run()
+    curl.waitUntilExit()
+    guard curl.terminationStatus == 0 else { throw PreparationError("Download failed") }
+    try files.moveItem(at: temporary, to: saved)
+    return try Data(contentsOf: saved)
+}
 
 func prepare(_ source: Source) throws {
     let destination = output.appending(path: source.file)
     guard source.url.scheme == "https", destination.deletingLastPathComponent().path == output.path else {
         throw PreparationError("Invalid source or filename")
     }
-    let temporary = files.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? files.removeItem(at: temporary) }
-    let curl = Process()
-    curl.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-    curl.arguments = [
-        "--proto", "=https", "--fail", "--silent", "--show-error", "--location",
-        "--max-time", "60", "--max-filesize", "24000000", "--output", temporary.path, source.url.absoluteString,
-    ]
-    try curl.run()
-    curl.waitUntilExit()
-    guard curl.terminationStatus == 0 else { throw PreparationError("Download failed") }
-    let data = try Data(contentsOf: temporary)
+    let data = try download(source.url)
     let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     guard digest == source.sha256 else { throw PreparationError("Source changed. Review the document and labels.") }
 
-    // Keep native email PDFs intact. For scans in larger public packets, extract just the receipt.
+    // Keep original photos and standalone PDFs intact. For scans in larger public packets, extract just the receipt.
     guard let number = source.page else {
         try data.write(to: destination, options: .atomic)
         return

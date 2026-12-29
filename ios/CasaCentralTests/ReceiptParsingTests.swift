@@ -83,4 +83,58 @@ struct ReceiptParsingTests {
         #expect(ReceiptFields("Merchant: Corner Store\nTarget.com/Circle").store == "Corner Store")
         #expect(ReceiptFields("Corner Store\nMilk 4.50\nCostco Visa").store == "Corner Store")
     }
+
+    @Test func registerBalances() {
+        let split = "TAX 0.80\n**** BALANCE 38.50\nCASH 30.00\nREF# 1 TOTAL: 8.50\nTotal 4.99\nTotal Savings"
+        #expect(ReceiptFields(split).total == 3850)
+        #expect(ReceiptFields("Balance 9.40\nPoints Balance 10.00").total == nil)
+        #expect(ReceiptFields("Total $20.00\nTax $2.00\nOrder Total $22.00").total == 2200)
+        #expect(ReceiptFields("Total $20.00\nGrand Total $22.00\n**** BALANCE 5.00").total == 2200)
+        #expect(ReceiptFields("Total Item Price: 3.00\nDiscount Total 1.00\nPromotions Total 7.50\nTOTAL 6.75").total == 675)
+    }
+
+    @Test func cardCorroboration() {
+        #expect(ReceiptFields("Tax: Total: $25.00\nPaid:\nVisa x0000 $25.00").total == 2500)
+        #expect(ReceiptFields("INVOICE 123 FOFAL: 14.20\nDebit: 14.20").total == 1420)
+        #expect(ReceiptFields("Tax: Total: 2.00\nVisa 25.00").total == nil)
+        #expect(ReceiptFields("Invoice 123 14.20\nSplit tender\nDebit 14.20").total == nil)
+        #expect(ReceiptFields("Visa 14.20\nChange 0.00").total == nil)
+    }
+
+    @Test func stackedPDFSummary() {
+        let header = "Subtotal\nShipping\nTax\nTotal\n"
+        #expect(ReceiptFields(header + "$1,200.00\n$0.00\n$75.15\n$1,275.15").total == 127515)
+        #expect(ReceiptFields(header + "$20.00\n$1.00\n$1.00\n$21.00").total == nil)
+        #expect(ReceiptFields(header + "$20.00\n$1.00\n$1.00\n$22.00\n$9.00").total == nil)
+        #expect(ReceiptFields(header + "90000000000000000.00\n1.00\n2.00\n2.00").total == nil)
+    }
+
+    @Test func stackedLogosAndPrintouts() {
+        #expect(ReceiptFields("Lane\nFarmers Market\n104 Main Road").store == "Lane Farmers Market")
+        #expect(ReceiptFields("Market Co\nFoods on sale").store == "Market Co")
+        #expect(ReceiptFields("Gmail\nYour receipt\nOrders <orders@staples.com>").store == "Staples")
+        #expect(ReceiptFields("02/01/25, 9:10AM Order Details - Shop\nTotal $16.00").date == nil)
+        #expect(ReceiptFields("Billing address\nPayment Method:\nAmazon.com order number: 000").store == "Amazon")
+        #expect(ReceiptFields("Merchant: Bookshop\nAmazon.com order number: 000").store == "Bookshop")
+    }
+
+    @Test func shiftedRows() {
+        #expect(ReceiptFields("TAX\n**** BALANCE 0.00\n13.59").total == 1359)
+        #expect(ReceiptFields("TAX 0.00\n**** BALANCE 13.59\n10.00").total == 1359)
+        #expect(ReceiptFields("USD 12.45\nTotal\nUSD\nDebit 12.45").total == 1245)
+        #expect(ReceiptFields("USD 12.45\nTotal\nUSD\nDebit 11.45").total == nil)
+        #expect(ReceiptFields("USD 12.45\nDebit 12.45").total == nil)
+        #expect(ReceiptFields("A•B•C\nTotal 17.00").store == "A-B-C")
+        #expect(ReceiptFields("**PAID** CREDIT CARD\nBill to\nCustomer").store == nil)
+    }
+
+    @Test func invoicePayments() {
+        let summary = "Subtotal\nSales Tax\nOrder Total\nPayments\nBalance Due\n18.00\n2 .00\n20 .00\n"
+        #expect(ReceiptFields(summary + "20.00\n0.00").total == 2000)
+        #expect(ReceiptFields(summary + "19.00\n1.00").total == nil)
+        #expect(ReceiptFields(summary + "19.00\n0.00").total == nil)
+        let paid = "Sale Amt.\nFreight\nSales Tax\nTotal Amt.\nPaid\n50.00\n2.80\n1.20\n"
+        #expect(ReceiptFields(paid + "54.00\n0.00").total == 5400)
+        #expect(ReceiptFields(paid + "51.20\n0.00").total == nil)
+    }
 }
