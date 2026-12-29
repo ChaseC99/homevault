@@ -13,17 +13,21 @@ struct ProductLabelCorpusTests {
     }
 
     @Test func savedText() async throws {
-        let snapshots = try JSONDecoder().decode([String: [String]].self, from: fixture("product-label-text.json"))
-        try await evaluate("Saved text") { file in
-            try #require(snapshots[file]).joined(separator: "\n")
+        for prefix in ["product", "electronics"] {
+            let snapshots = try JSONDecoder().decode([String: [String]].self, from: fixture(prefix + "-label-text.json"))
+            try await evaluate("Saved text", prefix: prefix) { file in
+                try #require(snapshots[file]).joined(separator: "\n")
+            }
         }
     }
 
     // Download locally with scripts/prepare-product-labels.swift before enabling this test.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CASA_LABEL_OCR"] == "1"))
     func originalLabels() async throws {
-        try await evaluate("Original photos") { file in
-            try await Recognition.read(fixture(file), pdf: false, productLabel: true)
+        for prefix in ["product", "electronics"] {
+            try await evaluate("Original photos", prefix: prefix) { file in
+                try await Recognition.read(fixture(file), pdf: false, productLabel: true)
+            }
         }
     }
 
@@ -52,12 +56,16 @@ struct ProductLabelCorpusTests {
         var summary: String { "\(correct)/\(present) visible, \(spurious)/\(absent) false suggestions" }
     }
 
-    private func evaluate(_ mode: String, read: (String) async throws -> String) async throws {
-        let examples = try JSONDecoder().decode([Example].self, from: fixture("product-labels.json"))
-        let issues = try JSONDecoder().decode([String: [String: String]].self, from: fixture("product-known-issues.json"))
+    private func evaluate(_ mode: String, prefix: String, read: (String) async throws -> String) async throws {
+        let examples = try JSONDecoder().decode([Example].self, from: fixture(prefix + "-labels.json"))
+        let issues = try JSONDecoder().decode([String: [String: String]].self, from: fixture(prefix + "-known-issues.json"))
         #expect(Set(examples.map(\.file)).count == examples.count)
-        #expect(examples.count == 60)
-        for (split, size) in [("development", 40), ("held-out", 10), ("validation", 10)] {
+        let splits = prefix == "electronics"
+            ? [("development", 40), ("holdout", 10)]
+            : [("development", 40), ("held-out", 10), ("validation", 10)]
+        let sampleCount = splits.map { $0.1 }.reduce(0, +)
+        #expect(examples.count == sampleCount)
+        for (split, size) in splits {
             let samples = examples.filter { $0.split == split }
             #expect(samples.count == size)
             var serial = Score(), brand = Score(), model = Score()
@@ -71,7 +79,7 @@ struct ProductLabelCorpusTests {
                 let m = model.record(scan.model, expected: example.model, file: file, field: "model", known: known["model"])
                 if s && b && m { complete += 1 }
             }
-            print("Product labels \(mode) \(split) — serial \(serial.summary), brand \(brand.summary), model \(model.summary), complete \(complete)/\(samples.count)")
+            print("\(prefix) labels \(mode) \(split) — serial \(serial.summary), brand \(brand.summary), model \(model.summary), complete \(complete)/\(samples.count)")
         }
     }
 }

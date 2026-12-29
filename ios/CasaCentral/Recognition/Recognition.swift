@@ -448,17 +448,56 @@ enum Recognition {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    // Enlarge small label photos before Vision tries to separate closely printed characters.
-    // Keep full-size camera photos on the original path and bound the size of the render.
-    private static func smallLabel(_ data: Data) -> CGImage? {
-        guard let input = CIImage(data: data, options: [.applyOrientationProperty: true]) else { return nil }
-        let short = min(input.extent.width, input.extent.height)
-        let long = max(input.extent.width, input.extent.height)
-        guard short > 0, long < 1800, long <= 800 || long / short >= 3 else { return nil }
-        let frame = input.applyingFilter("CILanczosScaleTransform", parameters: [
+    // Use the same bounded render for small labels and focused retries.
+    private static func scaledLabel(_ image: CIImage) -> CGImage? {
+        let long = max(image.extent.width, image.extent.height)
+        guard long > 0 else { return nil }
+        let frame = image.applyingFilter("CILanczosScaleTransform", parameters: [
             "inputScale": min(4, 1800 / long), "inputAspectRatio": 1,
         ])
         return CIContext().createCGImage(frame, from: frame.extent)
+    }
+
+    // When a label occupies a small part of a large photo, Vision can miss
+    // fine print. Retry once around the text only for an incomplete reading.
+    private static func productText(_ data: Data, request: RecognizeTextRequest) async throws -> String {
+        let input = CIImage(data: data, options: [.applyOrientationProperty: true])
+        if let input {
+            let short = min(input.extent.width, input.extent.height)
+            let long = max(input.extent.width, input.extent.height)
+            if short > 0, long < 1800, long <= 800 || long / short >= 3, let frame = scaledLabel(input) {
+                return TextLayout.text(try await request.perform(on: frame), productLabel: true)
+            }
+        }
+        let observations = try await request.perform(on: data)
+        let text = TextLayout.text(observations, productLabel: true)
+        let area = observations.reduce(CGRect.null) { $0.union($1.boundingBox.cgRect) }
+        guard observations.count >= 3, area.width * area.height < 0.6,
+            let input, max(input.extent.width, input.extent.height) > 1800
+        else { return text }
+        let first = ProductFieldsScan(text)
+        guard first.brand != nil, first.serial == nil || first.model == nil else { return text }
+        let bounds = input.extent
+        let region = area.insetBy(dx: -0.04, dy: -0.04)
+            .applying(CGAffineTransform(scaleX: bounds.width, y: bounds.height))
+            .integral.intersection(bounds)
+        try Task.checkCancellation()
+        guard !region.isEmpty else { return text }
+        var focused = request
+        focused.minimumTextHeightFraction = 0.005
+        guard let cg = scaledLabel(input.cropped(to: region)),
+            let retry = try? await focused.perform(on: cg)
+        else {
+            try Task.checkCancellation()
+            return text
+        }
+        let candidate = TextLayout.text(retry, productLabel: true)
+        let second = ProductFieldsScan(candidate)
+        guard second.brand == first.brand, second.model != nil, second.serial != nil,
+            first.model == nil || first.model == second.model,
+            first.serial == nil || first.serial == second.serial
+        else { return text }
+        return candidate
     }
 
     static func read(_ data: Data, pdf: Bool, productLabel: Bool = false) async throws -> String {
@@ -467,12 +506,7 @@ enum Recognition {
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
             if !pdf {
-                if productLabel {
-                    if let frame = smallLabel(data) {
-                        return TextLayout.text(try await request.perform(on: frame), productLabel: true)
-                    }
-                    return TextLayout.text(try await request.perform(on: data), productLabel: true)
-                }
+                if productLabel { return try await productText(data, request: request) }
                 if let frame = webPFrame(data) {
                     let observations = try await request.perform(on: frame)
                     return try await receiptText(observations, request: request) { CIImage(cgImage: frame) }

@@ -33,7 +33,7 @@ The [transition plan](../IOS_TRANSITION.md) covers product decisions, report che
 
 Use **Product → Test** on each device type. The UI test passes `-testInventory` to a Debug build, which uses a separate in-memory store and synthetic camera. Normal launches exercise persistent storage. The unit suite also writes original images into an isolated disk store and reopens it. Xcode results include screenshots and a 16-page sample report.
 
-See the [product label evaluation](ProductLabels.md) for the 60 serial, brand and model examples, results and optional Vision tests.
+See the [product label evaluation](ProductLabels.md) for 110 serial, brand and model examples, including 50 consumer electronics labels, results and optional Vision tests.
 
 See the [receipt evaluation](ReceiptCorpus.md) for the 77 labeled documents, results and commands to rerun Vision and the Swift parser. The 62 US retail examples have offline parser tests and optional local downloads for end-to-end OCR.
 

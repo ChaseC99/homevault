@@ -15,13 +15,14 @@ struct ProductFieldsScan {
         (?ix)
         (?:(?<![\p{L}\d])|(?=mod\.\s*no\.))
         (?:
-          (serial(?:\s*\(série\)|number|no\b)?|ser|s\s*/\s*n|sn)
-        | (model(?:e|number|no\b|\s*\(modèle\))?|mod|mdl|m\s*/\s*n)
+          (serial(?:\s*\(série\)|number|no\b)?|ser|s\s*/\s*n|sn|service\s+tag(?:\s*\(ST\s+or\s+S/N\))?)
+        | (model(?:[eè]|number|no\b|\s*\(modèle\)|\s*/\s*mod[eè]le)?|mod|mdl|m\s*/\s*n)
         | (brand|manufacturer|make)
         | (part|p\s*/\s*n|sku|upc|imei|item|mfg|date|type|made\sin|rev|volts?|voltage|amps|hz|spec)
         )
         (?![\p{L}\d])\.?
-        (?:\s*(?:number\b|no\b\.?|name\b))?
+        (?:\s*(?:number\b|no\b\.?|name\b(?:\s*\([^\)]{1,14}\))?))?
+        (?:\s*/\s*no\.?\s*(?:de\s+)?(?:s[eé]rie|mod[eè]le))?
         [\s:\x23=.-]*
         """#)
 
@@ -31,19 +32,33 @@ struct ProductFieldsScan {
             .filter { !$0.isEmpty }
         let cells = rows.map(Self.split)
         var found: [Field: Set<String>] = [:]
+        var adjacent: [Field: Set<String>] = [:]
         for (index, row) in cells.enumerated() {
             for (field, value) in row where field != .other {
                 if let direct = Self.value(value, for: field) {
                     found[field, default: []].insert(direct)
-                } else if let nearby = Self.neighbor(for: field, at: index, rows: rows, cells: cells) {
-                    found[field, default: []].insert(nearby)
+                } else if !value.matches(#"(?i)^\s*(?:[A-Z]-[A-Z]{2,}|code\b|[a-z0-9-]*x{4,})"#),
+                    let nearby = Self.neighbor(for: field, at: index, rows: rows, cells: cells) {
+                    adjacent[field, default: []].insert(nearby)
                 }
             }
         }
 
-        brand = found[.brand] == nil ? Self.logo(in: rows) : found[.brand]?.only
-        let plate = Self.toolPlate(brand: brand, rows: rows)
+        // Explicit values outrank nearby text. A second caption under a
+        // barcode should not displace a serial paired with its own label.
+        found.merge(adjacent) { direct, _ in direct }
+        let logo = Self.logo(in: rows)
+        if let company = found[.brand]?.only, let logo,
+            company.lowercased().hasPrefix(logo.lowercased() + " ") {
+            brand = logo
+        } else {
+            brand = found[.brand] == nil ? logo : found[.brand]?.only
+        }
+        var plate = Self.toolPlate(brand: brand, rows: rows)
+        let electronics = ElectronicsLabel(rows, brand: brand, model: found[.model]?.only)
+        if let code = electronics.model { plate[.model] = [code] }
         model = (found[.model] ?? plate[.model])?.only
+        if let code = electronics.serial { plate[.serial] = [code] }
         // Some plates print the individual ID between a labeled model and a grouped UPC.
         if found[.serial] == nil, let model, rows.count >= 3 {
             for i in 1..<(rows.count - 1) where rows[i - 1].contains(model) {
@@ -129,10 +144,24 @@ struct ProductFieldsScan {
             return name
         }
         guard !value.matches(#"(?i)^(?:n/?a|unknown|none|not available)\b"#),
-            !value.matches(#"(?i)^\d+(?:[./]\d+)?[ -]*(?:v|volts?|hz|w|a|amps?|vac|vdc|ph|phase|psi|btu)\b"#)
+            !value.matches(#"(?i)^[a-z0-9-]*x{4,}[a-z0-9-]*\b"#),
+            !value.matches(#"(?i)^(?:AC|DC)\s*\d{1,4}(?:\.\d+)?(?:\s*[-~]\s*\d{1,4})?\s*V(?:\b|[~\d])|^E\d{4,7}\s+CAT\b"#),
+            !value.matches(#"(?i)^\d{1,4}(?:[./]\d+)?[ -]*(?:v|volts?|hz|w|a|amps?|vac|vdc|ph|phase|psi|btu)\b"#)
         else { return nil }
         let clean = value.replacingOccurrences(of: #" *- *"#, with: "-", options: .regularExpression)
             .replacingOccurrences(of: #"(?<=[A-Za-z])\. +(?=[A-Za-z]{1,4}-\d)"#, with: ".", options: .regularExpression)
+        if field == .serial, let grouped = clean.match(#"^([A-Z0-9]{5} +\d{5})(?=$|\t)"#),
+            grouped.contains(where: \.isLetter), grouped.first?.isNumber == true {
+            return grouped.replacingOccurrences(of: " ", with: "")
+        }
+        // Keep gaps inside a widely spaced serial, without joining the next column.
+        if field == .serial, let spaced = clean.match(#"^([A-Z](?: *[A-Z]){0,2} +(?:\d{1,2} +){2,}\d{1,2})(?=$|\t)"#) {
+            let code = spaced.replacingOccurrences(of: " ", with: "")
+            if (7...24).contains(code.count) { return code }
+        }
+        if field == .serial, let split = clean.match(#"^([A-Z]\d\t\d{6,10})$"#) {
+            return split.replacingOccurrences(of: "\t", with: "")
+        }
         // Some serials are printed in groups. Require digits in each group and
         // keep tab-separated specification columns outside the identifier.
         if field == .serial,
@@ -150,12 +179,14 @@ struct ProductFieldsScan {
         if field == .model, !code.contains(where: \.isNumber) {
             if let name = clean.match(#"^([a-zA-Z][a-zA-Z0-9-]*(?: +[a-zA-Z0-9-]+){1,4})$"#),
                 name.contains(where: \.isNumber) || name.contains(where: \.isLowercase) { return name }
-            guard clean.matches(#"^[A-Z]{2,12}$"#), !["UL", "CSA", "CE", "NO", "NA", "N/A", "UNKNOWN", "NONE"].contains(code)
+            guard !code.contains("MODEL"), clean.matches(#"^[A-Z]{2,12}$"#),
+                !["UL", "CSA", "CE", "NO", "NA", "N/A", "UNKNOWN", "NONE"].contains(code)
             else { return nil }
             return code
         }
         guard code.contains(where: \.isNumber), field == .model || code.count >= 3,
-            !code.matches(#"(?i)^(?:\d+([.]\d+)?(?:v|hz|w|a|vac|vdc)|\d{1,4}[/-]\d{1,3}([/-]\d{2,4})?)$"#)
+            !code.matches(#"^(?:\d{1,4}/\d{1,3}|\d{1,4}[/-]\d{1,2}[/-]\d{2,4})$"#),
+            !code.matches(#"^(?:(?:19|20)\d{2}|\d{1,2})-\d{1,2}$"#)
         else { return nil }
         return code
     }
@@ -165,10 +196,21 @@ struct ProductFieldsScan {
         // Two adjacent headings with their values directly underneath.
         if headings.count == 2, Set(headings) == [.model, .serial], index + 1 < rows.count {
             let columns = rows[index + 1].split(whereSeparator: \.isWhitespace)
-            guard columns.count == 2 else { return nil }
+            if index + 2 < rows.count, columns.count == 3,
+                rows[index + 1].matches(#"(?i)\b[A-Z]{3,9} +\d{4}\b"#),
+                cells[index + 2].isEmpty {
+                // A manufacture date may occupy the second column. The other
+                // identifier then sits below it, sometimes after a UL listing.
+                if headings.first == field { return value(String(columns[0]), for: field) }
+                let next = rows[index + 2].matches(#"(?i)^E\d{4,7}\s+CAT\b"#) ? index + 3 : index + 2
+                guard rows.indices.contains(next), cells[next].isEmpty,
+                    rows[next].matches(#"^[A-Z0-9-]{5,}(?: [A-Z])?$"#) else { return nil }
+                return value(rows[next], for: field)
+            }
+            guard columns.count == 2, columns.allSatisfy({ $0.contains(where: \.isNumber) }) else { return nil }
             return value(String(columns[headings.first == field ? 0 : 1]), for: field)
         }
-        guard headings.count == 1 else { return nil }
+        guard Set(headings).count == 1 else { return nil }
         // A barcode can push one caption above the codes and the other below.
         // Use both headings to resolve the pair. A single heading is ambiguous.
         if field == .model || field == .serial {
@@ -188,6 +230,9 @@ struct ProductFieldsScan {
             }
         }
         let columns = rows[index].components(separatedBy: "\t")
+        if field == .serial, cells[index].count == 1, columns.count > 1,
+            let last = columns.last, last.matches(#"^[A-Z]{1,4}\d{6,}$"#),
+            split(columns[0]).first?.0 == .serial { return last }
         if field != .brand, columns.count == 2, split(columns[0]).isEmpty, let code = value(columns[0], for: field) {
             return code
         }
@@ -216,11 +261,12 @@ struct ProductFieldsScan {
     }
 
     private static let brands = Dictionary(uniqueKeysWithValues: [
-        "Acer", "Amana", "Apple", "ASUS", "Bosch", "Brother", "Canon", "Carrier",
+        "Acer", "Amana", "Apple", "ASUS", "Atari", "Bosch", "Brother", "Canon", "Carrier",
         "Daikin", "Dell", "DeWalt", "Dyson", "Echo", "Electrolux", "Epson", "Evcon", "Frigidaire",
-        "Fujitsu", "GE", "Haier", "Hisense", "Honda", "Honeywell", "HP", "Husqvarna", "Hustler", "Kawasaki", "Kenmore",
+        "Fujifilm", "Fujitsu", "GE", "Haier", "Hisense", "Honda", "Honeywell", "HP", "Husqvarna", "Hustler", "Kawasaki", "Kenmore",
         "KitchenAid", "Kohler", "Lenovo", "Lennox", "LG", "Makita", "Maytag", "Microsoft",
-        "Midea", "Milwaukee", "Mitsubishi", "Navien", "Panasonic", "Philips", "Rheem", "Rinnai", "Ryobi", "Samsung", "Seagate",
+        "Midea", "Milwaukee", "Mitsubishi", "Navien", "Nikon", "Nintendo", "Olympus", "Panasonic",
+        "Philips", "Rheem", "Rinnai", "Ryobi", "Samsung", "Seagate", "Sega",
         "Sharp", "Sony", "Stihl", "Toro", "Toshiba", "Trane", "Vizio",
         "Westinghouse", "Whirlpool", "York",
     ].map { ($0.lowercased(), $0) })
@@ -235,7 +281,12 @@ struct ProductFieldsScan {
                 if words.contains("toro"), words.contains(where: { $0.hasPrefix("co") }) { return "Toro" }
                 if first == "yamabiko", rows.contains(where: { $0.uppercased().contains("ECHO") }) { return "Echo" }
                 // Horsepower in a motor specification is not a logo.
+                if words.contains("hp"), words.contains(where: { ["probook", "elitebook", "pavilion"].contains($0) }) { return "HP" }
                 if first == "hp", row.contains(where: \.isNumber) { continue }
+                if words.contains("ideapad") || words.contains("thinkpad") || words.contains("thinkbook") { return "Lenovo" }
+                if words.contains("finepix") || words.starts(with: ["fuji", "photo", "film"]) { return "Fujifilm" }
+                if words.contains("nintendo"), words.contains("patents") || part.contains("©") { return "Nintendo" }
+                if ["glg", "olg"].contains(first), row.uppercased().contains("OLED") { return "LG" }
                 if let name = brands[first] { return name }
                 if words.starts(with: ["western", "digital"]) { return "Western Digital" }
                 if words.starts(with: ["a", "o", "smith"]) { return "A. O. Smith" }
@@ -252,7 +303,7 @@ private extension Set where Element == String {
     var only: String? { count == 1 ? first : nil }
 }
 
-private extension String {
+extension String {
     func match(_ pattern: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
             let result = regex.firstMatch(in: self, range: NSRange(startIndex..., in: self))
