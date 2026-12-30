@@ -77,13 +77,15 @@ extension CasaCentralTests {
         let modified = try #require(pdf.dataRepresentation())
         try storage.save(Original(modified, allowPDF: true), room: room, role: .receipt, item: item)
         for toggle in [\ReportOptions.cover, \.overviews, \.photos, \.receipts] {
-            var options = ReportOptions()
+            var options = ReportOptions(organizerPhone: "+44 20 7946 0123", organizerEmail: "contact@example.com")
             options[keyPath: toggle] = false
             let output = try await Export.generate(container: storage.container, homeID: home.id, options: options)
             defer { output.remove() }
             let doc = try #require(PDFDocument(url: output.url))
             let text = try #require(doc.string)
             #expect(text.contains("Sample Client") == options.cover)
+            #expect(text.contains("+44 20 7946 0123") == options.cover)
+            #expect(text.contains("contact@example.com") == options.cover)
             #expect(text.contains("ROOM OVERVIEW") == options.overviews)
             #expect(text.contains("Photo to sort 1") == options.photos)
             #expect(text.contains("Photo 1 of 1") == options.photos)

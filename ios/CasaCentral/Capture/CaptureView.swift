@@ -10,7 +10,8 @@ struct CaptureView: View {
     var role: Role = .item
     var item: Belonging?
     var singlePhoto: ((Original) throws -> Void)?
-    var receiptSaved: ((Assignment) -> Void)?
+    var scanSaved: ((Assignment) -> Void)?
+    var reviewScans: (() -> Void)?
     @State private var photos: [PhotosPickerItem] = []
     @State private var choosing = false
     @State private var busy = false
@@ -25,20 +26,21 @@ struct CaptureView: View {
     }
 
     private var canShoot: Bool { camera.ready && available }
+    private var single: Bool { singlePhoto != nil || role == .serial }
 
     private var purpose: LocalizedStringKey {
         if room == nil { return "Exterior Photo" }
-        if singlePhoto != nil { return "Scan serial number" }
         switch role {
         case .overview: return "Room photos"
         case .receipt: return "Receipts"
+        case .serial: return "Scan serial number"
         case .item: return "Item photos"
         }
     }
 
     var body: some View {
         let _ = storage.revision
-        let roll = singlePhoto == nil ? CaptureRoll(room: room, role: role, item: item).photos : []
+        let roll = single ? [] : CaptureRoll(room: room, role: role, item: item).photos
         GeometryReader { geometry in
             let size = geometry.size
             let landscape = size.width > size.height
@@ -68,9 +70,11 @@ struct CaptureView: View {
                         .padding(.horizontal, landscape ? 106 : 12)
                         .padding(.bottom, landscape ? 12 : 0)
                         CaptureControls(
-                            rail: landscape, single: singlePhoto != nil,
+                            rail: landscape, single: single,
                             available: available, canShoot: canShoot,
-                            choose: { choosing = true }, shoot: shoot, done: { dismiss() })
+                            choose: { choosing = true }, shoot: shoot, done: {
+                                if let reviewScans, !single { reviewScans() } else { dismiss() }
+                            })
                             .frame(maxHeight: landscape ? .infinity : nil)
                     }
                     .padding(.bottom, landscape ? 0 : 10)
@@ -93,7 +97,7 @@ struct CaptureView: View {
         }
         .onDisappear { camera.stop() }
         .photosPicker(
-            isPresented: $choosing, selection: $photos, maxSelectionCount: singlePhoto == nil ? nil : 1,
+            isPresented: $choosing, selection: $photos, maxSelectionCount: single ? 1 : nil,
             selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current
         )
         .onChange(of: photos) { old, new in
@@ -139,7 +143,8 @@ struct CaptureView: View {
         guard let room else { throw InventoryError("Room unavailable.") }
         let link = try storage.save(original, room: room, role: role, item: item)
         failed = nil
-        if role == .receipt { receiptSaved?(link) }
+        scanSaved?(link)
+        if role == .serial { reviewScans?() }
     }
 
     private func importPhotos() {
@@ -159,6 +164,7 @@ struct CaptureView: View {
                     try save(Original(data))
                     photos.removeFirst()
                 }
+                if role == .receipt { reviewScans?() }
             } catch { message = error.localizedDescription }
         }
     }

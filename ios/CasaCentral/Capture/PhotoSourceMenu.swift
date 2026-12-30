@@ -5,6 +5,7 @@ import SwiftUI
 struct PhotoSourceMenu<Extra: View, MenuLabel: View>: View {
     @Binding var loading: Bool
     var limit: Int?
+    var importFinished: (() -> Void)?
     let camera: () -> Void
     let imported: (Original) throws -> Void
     @ViewBuilder let extra: () -> Extra
@@ -41,6 +42,7 @@ struct PhotoSourceMenu<Extra: View, MenuLabel: View>: View {
                 defer {
                     picks = []
                     loading = false
+                    if error == nil { importFinished?() }
                 }
                 do {
                     for pick in picks {
@@ -53,5 +55,9 @@ struct PhotoSourceMenu<Extra: View, MenuLabel: View>: View {
             }
         }
         .problem($error)
+        .onChange(of: error) {
+            // If a later pick failed, review the successful imports after the alert closes.
+            if error == nil { importFinished?() }
+        }
     }
 }

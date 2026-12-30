@@ -423,14 +423,35 @@ final class CasaCentralUITests: XCTestCase {
             app.navigationBars["Living Room"].buttons.firstMatch.tap()
         }
         tap("Inventory Report")
-        XCTAssertTrue(app.buttons["Generate PDF"].waitForExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["Start Walkthrough"].exists)
-        XCTAssertFalse(app.buttons["Finish Details"].exists)
-        captureScreen("Report options")
-        tap("Generate PDF")
-        XCTAssertTrue(
-            app.buttons["Save to Files"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+        let download = app.buttons["Download PDF"].firstMatch
+        XCTAssertTrue(download.wait(for: \.isEnabled, toEqual: true, timeout: 12), app.debugDescription)
         captureScreen("Report")
+        tap("Close")
+        XCTAssertTrue(app.buttons["Inventory Report"].waitForExistence(timeout: 5))
+    }
+
+    func testReportRefreshesAutomatically() {
+        launch(["-longRoom"])
+        tap("Inventory Report")
+        let download = app.buttons["Download PDF"].firstMatch
+        XCTAssertTrue(download.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(download.wait(for: \.isEnabled, toEqual: true, timeout: 12), app.debugDescription)
+        captureScreen("Full screen report")
+        app.swipeDown()
+        XCTAssertTrue(app.navigationBars["Inventory Report"].exists)
+        let options = app.buttons["Report Options"]
+        let compact = options.exists
+        if compact { options.tap() }
+        let photos = app.switches["Item photos and Photos to Sort"].firstMatch
+        XCTAssertTrue(photos.waitForExistence(timeout: 5), app.debugDescription)
+        photos.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(photos.value as? String, "0")
+        XCTAssertFalse(app.buttons["Update PDF"].exists)
+        XCTAssertFalse(app.staticTexts["PDF up to date"].exists)
+        XCTAssertTrue(download.wait(for: \.isEnabled, toEqual: true, timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.buttons["Print or Share"].isEnabled)
+        captureScreen("Report options")
+        if compact { tap("View PDF") }
         tap("Close")
         XCTAssertTrue(app.buttons["Inventory Report"].waitForExistence(timeout: 5))
     }
@@ -484,7 +505,8 @@ final class CasaCentralUITests: XCTestCase {
         }
         tap("Inventory Report")
         XCTAssertTrue(app.navigationBars["Inventory Report"].waitForExistence(timeout: 5))
-        XCTAssertFalse(generate.isEnabled)
+        XCTAssertTrue(app.staticTexts["Create at least one item in a room to generate a PDF."].exists)
+        XCTAssertFalse(app.buttons["Download PDF"].exists)
         tap("Close")
         XCTAssertTrue(app.buttons["Inventory Report"].waitForExistence(timeout: 5))
     }
@@ -498,6 +520,135 @@ final class CasaCentralUITests: XCTestCase {
         checkSerialScan(photoCount: 1)
     }
 
+    // Use an isolated simulator with a synthetic receipt/label as the most recent photo.
+    func testImportedScanConfirmation() throws {
+        try checkImportedScans(fromCamera: false)
+    }
+
+    func testImportedScanConfirmationInsideCamera() throws {
+        try checkImportedScans(fromCamera: true)
+    }
+
+    private func applyScan() {
+        tap("scan.apply")
+        XCTAssertTrue(app.buttons["scan.keep"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["scan.undo"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' applied'")).firstMatch.exists)
+    }
+
+    private func checkImportedScans(fromCamera: Bool) throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CASA_SCAN_LIBRARY"] == "1")
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 6))
+        plate.tap()
+        for receipt in [true, false] {
+            let source = receipt ? "Add Receipt" : "Scan"
+            if !app.buttons[source].isHittable { app.swipeUp() }
+            tap(source)
+            if fromCamera {
+                tap("Take Photo")
+                let importButton = app.buttons["Import"]
+                XCTAssertTrue(importButton.wait(for: \.isHittable, toEqual: true, timeout: 6))
+                importButton.tap()
+            } else {
+                tap("Photo Library")
+            }
+            let photo = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+            XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 12), app.debugDescription)
+            photo.tap()
+            if receipt { tap("Add") }
+            XCTAssertTrue(app.buttons["scan.apply"].waitForExistence(timeout: 15), app.debugDescription)
+            if receipt {
+                XCTAssertEqual(app.textFields["scan.edit.price"].value as? String, "760.00")
+                XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 3 details")
+                captureScreen("Review imported receipt")
+                tap("scan.keep")
+                XCTAssertTrue(app.buttons["Open Receipt"].waitForExistence(timeout: 5))
+            } else {
+                captureScreen("Review imported label")
+                applyScan()
+                XCTAssertEqual(app.textFields["Serial number"].value as? String, "804267")
+            }
+        }
+    }
+
+    func testSavedLabelScan() {
+        app.launchEnvironment["TEST_CAMERA_TEXT"] = "Brand: Oak Home\nModel: AX-572\nSerial: 804267"
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Scan")
+        tap("Take Photo")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("Take photo")
+        XCTAssertTrue(app.buttons["scan.apply"].waitForExistence(timeout: 12), app.debugDescription)
+        tap("Retake")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        tap("Take photo")
+        XCTAssertTrue(app.buttons["scan.apply"].waitForExistence(timeout: 12))
+        captureScreen("Review the captured label")
+        let header = app.staticTexts["Use label details?"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        header.press(forDuration: 0.08, thenDragTo: header.withOffset(CGVector(dx: 0, dy: 160)))
+        XCTAssertTrue(app.buttons["scan.keep"].waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Open Label Scan"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertNotEqual(app.textFields["Serial number"].value as? String, "804267")
+        XCTAssertEqual(app.buttons.matching(identifier: "Open Label Scan").count, 1)
+        back(from: "Item Details")
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Label Scan Options")
+        tap("Review details")
+        XCTAssertTrue(app.textFields["scan.edit.serial"].waitForExistence(timeout: 5) || app.textViews["scan.edit.serial"].exists, app.debugDescription)
+        tap("scan.dismiss.brand")
+        tap("Enlarge scan")
+        tap("Back to details")
+        XCTAssertTrue(app.staticTexts["Brand skipped"].waitForExistence(timeout: 4))
+        applyScan()
+        XCTAssertEqual(app.textFields["Serial number"].value as? String, "804267")
+        tap("Open Label Scan")
+        checkShareToolbar()
+        tap("More Actions")
+        tap("Rotate Right")
+        tap("More Actions")
+        tap("Delete Label Scan")
+        app.alerts.buttons["Delete Label Scan"].tap()
+        XCTAssertTrue(app.buttons["Open Label Scan"].waitForNonExistence(timeout: 5))
+    }
+
+    private func checkShareToolbar() {
+        let share = app.navigationBars.buttons["Share Original"]
+        XCTAssertTrue(share.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(share.frame.midY, app.navigationBars.buttons["Done"].frame.midY, accuracy: 4)
+        XCTAssertFalse(app.buttons["Save Original"].exists)
+    }
+
+    func testShareReceiptOriginal() {
+        app.launchEnvironment["TEST_CAMERA_TEXT"] = "OAK HOME STORE\n11/21/2026\nTOTAL $760.00"
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Add Receipt")
+        tap("Take Photo")
+        XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("Take photo")
+        XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5))
+        tap("Done")
+        tap("scan.keep")
+        tap("Open Receipt")
+        checkShareToolbar()
+        captureScreen("Receipt photo preview")
+        tap("Share Original")
+        // iOS hosts the individual activities outside the app's accessibility tree.
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 8), app.debugDescription)
+        captureScreen("Share original receipt")
+    }
+
     private func checkSerialScan(photoCount: Int) {
         launch(["-longRoom"])
         let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
@@ -508,7 +659,11 @@ final class CasaCentralUITests: XCTestCase {
         plate.tap()
         tap("Add Photos")
         tap("Take Photo")
-        for _ in 0..<photoCount { tap("Take photo") }
+        for count in 1...photoCount {
+            XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            tap("Take photo")
+            XCTAssertTrue(app.staticTexts["\(count) saved"].waitForExistence(timeout: 5))
+        }
         tap("Done")
         let scan = app.buttons["Scan"]
         for _ in 0..<3 {
@@ -530,26 +685,18 @@ final class CasaCentralUITests: XCTestCase {
             XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 5))
             photo.tap()
         }
-        XCTAssertTrue(app.buttons["Dismiss scan"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(serial.value as? String, "S123")
+        XCTAssertTrue(app.buttons["scan.keep"].waitForExistence(timeout: 10), app.debugDescription)
         if photoCount == 1 {
-            for (field, expected) in [("serial number", "804267"), ("brand", "Oak Home"), ("model", "AX-572")] {
-                let button = app.buttons["Set \(field)"]
-                XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
-                XCTAssertEqual(button.value as? String, expected)
-                button.tap()
-                XCTAssertTrue(app.buttons["Undo \(field) change"].waitForExistence(timeout: 3))
-            }
-            XCTAssertEqual(serial.value as? String, "804267")
-            tap("Undo serial number change")
-            XCTAssertEqual(serial.value as? String, "S123")
-            XCTAssertTrue(app.buttons["Undo brand change"].exists)
-            tap("Undo model change")
-            XCTAssertTrue(app.buttons["Set model"].exists)
-            tap("Undo brand change")
-            XCTAssertTrue(app.buttons["Set brand"].exists)
+            XCTAssertTrue(app.buttons["scan.use.serial"].waitForExistence(timeout: 12), app.debugDescription)
+            tap("scan.use.serial")
+            tap("scan.dismiss.model")
+            applyScan()
+        } else {
+            tap("scan.keep")
         }
-        tap("Dismiss scan")
+        XCTAssertTrue(serial.waitForExistence(timeout: 5))
+        XCTAssertEqual(serial.value as? String, photoCount == 1 ? "804267" : "S123")
+        XCTAssertTrue(app.buttons["Open Label Scan"].exists)
         XCTAssertFalse(app.staticTexts["Read Serial from Item Photos"].exists)
     }
 
@@ -598,6 +745,38 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["View photo 2"].waitForExistence(timeout: 5))
     }
 
+    func testReceiptBatchReview() {
+        app.launchEnvironment["TEST_CAMERA_TEXT"] = "OAK HOME STORE\n11/21/2026\nTOTAL $760.00"
+        launch(["-longRoom"])
+        tap("Kitchen, 24 items")
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plate 24,'")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
+        tap("Add Receipt")
+        tap("Take Photo")
+        for n in 1...2 {
+            XCTAssertTrue(app.buttons["Take photo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            tap("Take photo")
+            XCTAssertTrue(app.staticTexts["\(n) saved"].waitForExistence(timeout: 6))
+            XCTAssertFalse(app.buttons["scan.keep"].exists)
+        }
+        tap("Done")
+        XCTAssertTrue(app.buttons["scan.apply"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 3 details")
+        tap("scan.dismiss.price")
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 2 details")
+        tap("Restore Unit price")
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 3 details")
+        tap("scan.dismiss.store")
+        tap("Next scan")
+        XCTAssertTrue(app.buttons["scan.dismiss.store"].waitForExistence(timeout: 12))
+        tap("Previous scan")
+        XCTAssertTrue(app.staticTexts["Store skipped"].waitForExistence(timeout: 6))
+        tap("scan.keep")
+        XCTAssertTrue(app.buttons["Open Receipt"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons.matching(identifier: "Open Receipt").count, 2)
+    }
+
     func testReceiptSuggestions() {
         app.launchEnvironment["TEST_CAMERA_TEXT"] = """
             CUSTOMER COPY
@@ -630,29 +809,39 @@ final class CasaCentralUITests: XCTestCase {
         tap("Take photo")
         XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5))
         tap("Done")
-        let price = app.buttons["Set price…"]
-        XCTAssertTrue(price.waitForExistence(timeout: 12), app.debugDescription)
-        if !price.isHittable { app.swipeUp() }
+        let useStore = app.buttons["scan.use.store"]
+        XCTAssertTrue(useStore.waitForExistence(timeout: 12), app.debugDescription)
+        let price = app.textFields["scan.edit.price"]
+        XCTAssertEqual(price.value as? String, "760.00")
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 1 detail")
+        captureScreen("Confirm receipt details")
+        useStore.tap()
+        tap("scan.use.date")
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 3 details")
+        tap("Edit Unit price")
+        price.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "699.95")
+        XCTAssertEqual(price.value as? String, "699.95")
+        tap("Finish editing Unit price")
+        applyScan()
         XCTAssertEqual(app.buttons["Open Receipt"].value as? String, "OAK HOME STORE")
-        XCTAssertEqual(price.value as? String, "$760.00")
-        captureScreen("Scanned receipt")
-        tap("Set store")
-        tap("Set date")
-        price.tap()
-        tap("Use as Unit Price")
-        XCTAssertTrue(app.buttons["Undo price change"].waitForExistence(timeout: 5))
-        captureScreen("Inline receipt actions")
-        tap("Undo store change")
-        tap("Undo date change")
-        tap("Undo price change")
-        XCTAssertTrue(app.buttons["Set store"].exists && app.buttons["Set date"].exists)
-        tap("Set price…")
-        tap("Use as Unit Price")
         tap("Receipts")
         tap("Purchase")
-        XCTAssertEqual(app.textFields["Unit price"].value as? String, "760")
+        XCTAssertTrue(app.textFields["Unit price"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Unit price"].value as? String, "699.95")
+        tap("Purchase")
+        tap("Receipts")
+        tap("Receipt Options")
+        tap("Review details")
+        XCTAssertTrue(app.buttons["scan.use.price"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["scan.apply"].exists)
+        tap("scan.use.price")
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 1 detail")
+        applyScan()
+        tap("Receipts")
+        tap("Purchase")
+        XCTAssertEqual(app.textFields["Unit price"].value as? String, "760.00")
         if !store.exists { app.swipeUp() }
-        XCTAssertEqual(store.value as? String, "Original store")
+        XCTAssertEqual(store.value as? String, "OAK HOME STORE")
     }
 
     func testReceiptActions() {
@@ -667,6 +856,7 @@ final class CasaCentralUITests: XCTestCase {
         tap("Take photo")
         XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5), app.debugDescription)
         tap("Done")
+        tap("scan.keep")
         XCTAssertTrue(app.buttons["Open Receipt"].waitForExistence(timeout: 5), app.debugDescription)
         tap("Receipt Options")
         tap("Rename")
@@ -684,6 +874,10 @@ final class CasaCentralUITests: XCTestCase {
         let opened = app.buttons["Open Receipt"]
         XCTAssertTrue(opened.waitForExistence(timeout: 4))
         XCTAssertTrue((opened.value as? String)?.contains("April") == true)
+        opened.tap()
+        checkShareToolbar()
+        captureScreen("Receipt preview toolbar")
+        app.navigationBars.buttons["Done"].tap()
         tap("Receipt Options")
         tap("Delete Receipt")
         tap("Delete Receipt")
@@ -734,6 +928,7 @@ final class CasaCentralUITests: XCTestCase {
         tap("Take photo")
         XCTAssertTrue(app.staticTexts["1 saved"].waitForExistence(timeout: 5), app.debugDescription)
         tap("Done")
+        tap("scan.keep")
         XCTAssertTrue(app.buttons["Open Receipt"].waitForExistence(timeout: 5), app.debugDescription)
         back(from: "Item Details")
         XCTAssertTrue(plate.waitForExistence(timeout: 5))

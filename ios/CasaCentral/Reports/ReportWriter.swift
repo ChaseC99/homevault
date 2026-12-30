@@ -9,9 +9,11 @@ struct ReportOptions: Equatable, Sendable {
     var receipts = true
     var organizer = ""
     var business = ""
+    var organizerPhone = ""
+    var organizerEmail = ""
 }
 
-struct ReportFile: Identifiable, Sendable {
+struct ExportFile: Identifiable, Sendable {
     let url: URL
     var id: URL { url }
 
@@ -20,10 +22,24 @@ struct ReportFile: Identifiable, Sendable {
     }
 }
 
+// Reuse text direction for older receipts across preview changes, without editing the inventory.
+actor ReceiptRotations {
+    private var detected: [UUID: ScanRotation] = [:]
+
+    func rotation(for id: UUID, data: Data) async throws -> ScanRotation {
+        if let rotation = detected[id] { return rotation }
+        let scan = try? await Recognition.scan(data, pdf: false)
+        try Task.checkCancellation()
+        guard let scan else { return .upright }
+        detected[id] = scan.rotation
+        return scan.rotation
+    }
+}
+
 enum Export {
-    static func generate(container: ModelContainer, homeID: UUID, options: ReportOptions) async throws
-        -> ReportFile
-    {
+    static func generate(
+        container: ModelContainer, homeID: UUID, options: ReportOptions, rotations: ReceiptRotations = ReceiptRotations()
+    ) async throws -> ExportFile {
         let worker = Task.detached(priority: .userInitiated) {
             let reader = ModelContext(container)
             let query = FetchDescriptor<Home>(predicate: #Predicate { $0.id == homeID })
@@ -32,10 +48,10 @@ enum Export {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let title = home.name.components(separatedBy: CharacterSet(charactersIn: "/:\n")).joined(
                 separator: "-")
-            let file = ReportFile(url: folder.appending(path: "\(title.prefix(54)) Inventory.pdf"))
+            let file = ExportFile(url: folder.appending(path: "\(title.prefix(54)) Inventory.pdf"))
             do {
                 let writer = try ReportWriter(home: home, options: options)
-                try writer.layout()
+                try await writer.layout(rotations: rotations)
                 try writer.render(to: file.url)
                 try Task.checkCancellation()
                 return file
@@ -62,20 +78,31 @@ struct Evidence {
     let page: Int?
     let ratio: CGFloat
     let receipt: Bool
+    let rotation: ScanRotation
     var caption = ""
     var portrait: Bool { receipt || ratio < 1 }
 
-    init(_ asset: MediaAsset, receipt: Bool = false, page: Int? = nil, size: CGSize? = nil) {
+    init(
+        _ asset: MediaAsset, receipt: Bool = false, page: Int? = nil, size: CGSize? = nil,
+        rotation: ScanRotation = .upright
+    ) {
         self.asset = asset
         self.page = page
         self.receipt = receipt
-        let dimensions = size ?? CGSize(width: asset.width, height: asset.height)
+        self.rotation = rotation
+        var dimensions = size ?? CGSize(width: asset.width, height: asset.height)
+        if rotation == .clockwise || rotation == .counterclockwise {
+            dimensions = CGSize(width: dimensions.height, height: dimensions.width)
+        }
         ratio = max(1, dimensions.width) / max(1, dimensions.height)
     }
 
-    static func expand(_ links: [Assignment], label: String, owner: String) throws -> [Evidence] {
+    static func expand(
+        _ links: [Assignment], label: String, owner: String, rotations: ReceiptRotations? = nil
+    ) async throws -> [Evidence] {
         var media: [Evidence] = []
         for link in links {
+            try Task.checkCancellation()
             guard let asset = link.asset else { throw InventoryError("Missing \(label) for \(owner).") }
             if asset.type == "com.adobe.pdf" {
                 guard let data = asset.originalData, let pdf = PDFDocument(data: data), !pdf.isLocked,
@@ -84,6 +111,7 @@ struct Evidence {
                     throw InventoryError("Unreadable receipt for \(owner). Replace it or exclude receipts.")
                 }
                 for index in 0..<pdf.pageCount {
+                    try Task.checkCancellation()
                     guard let page = pdf.page(at: index) else {
                         throw InventoryError("Missing receipt page for \(owner).")
                     }
@@ -91,8 +119,14 @@ struct Evidence {
                     if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
                     media.append(Evidence(asset, receipt: true, page: index, size: size))
                 }
+            } else if link.role == .receipt {
+                var rotation = link.previewRotation
+                if link.scanQuarterTurns == nil, let rotations, let bytes = asset.originalData {
+                    rotation = try await rotations.rotation(for: asset.id, data: bytes)
+                }
+                media.append(Evidence(asset, receipt: true, rotation: rotation))
             } else {
-                media.append(Evidence(asset, receipt: link.role == .receipt))
+                media.append(Evidence(asset))
             }
         }
         for index in media.indices { media[index].caption = "\(label) \(index + 1) of \(media.count)" }
@@ -144,7 +178,8 @@ private final class MediaDrawing {
                 image = original
             }
         }
-        image.draw(in: rect)
+        // Cache only the original. Two assignments can use the same pixels at different rotations.
+        evidence.rotation.applying(to: image).draw(in: rect)
         remaining[id, default: 1] -= 1
         if remaining[id, default: 0] > 0 { cached[id] = image } else { cached[id] = nil }
     }
@@ -272,6 +307,7 @@ final class ReportWriter {
         _ images: [Evidence], x: CGFloat = 48, top: CGFloat, width: CGFloat = 516, height: CGFloat,
         captions: Bool = true
     ) {
+        guard !images.isEmpty else { return }
         let bounds = CGRect(x: x, y: top, width: width, height: height)
         for image in images { media.remaining[image.asset.id, default: 0] += 1 }
         pages[pages.count - 1].draw.append { [media, mat] context in
@@ -288,11 +324,7 @@ final class ReportWriter {
                 left = rect.maxX + gap
             }
         }
-        if images.isEmpty {
-            text(
-                options.photos ? "No item photos recorded" : "Item photos not included", x + width / 2 - 56,
-                top + height / 2 - 5, 130, 10, dim: true)
-        } else if captions {
+        if captions {
             text(images.map(\.caption).joined(separator: " · "), x, top + height + 3, width, 8.5, dim: true)
         }
     }

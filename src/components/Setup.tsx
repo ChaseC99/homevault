@@ -312,7 +312,7 @@ export function Settings({
       <header>
         <span className="eyebrow">YOUR WORKSPACE</span>
         <h1>Organizer & device</h1>
-        <p>Your name and business appear on inventory reports.</p>
+        <p>Your name, business, phone and email appear on the report cover when provided.</p>
         <p aria-label="App version">
           <small>
             Version {__APP_BUILD__.version} · Build {__APP_BUILD__.revision}

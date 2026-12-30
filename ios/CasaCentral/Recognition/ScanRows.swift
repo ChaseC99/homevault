@@ -2,9 +2,7 @@ import PDFKit
 import SwiftUI
 
 struct ScanThumbnail: View {
-    let id: UUID
-    let data: () -> Data?
-    var pdf = false
+    let link: Assignment
     @State private var image: CGImage?
 
     var body: some View {
@@ -12,7 +10,8 @@ struct ScanThumbnail: View {
             .frame(width: 50, height: 64)
             .overlay {
                 if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    Image(uiImage: link.previewRotation.applying(to: UIImage(cgImage: image)))
+                        .resizable().scaledToFit()
                 } else {
                     Image(systemName: "doc").foregroundStyle(.secondary)
                 }
@@ -20,9 +19,10 @@ struct ScanThumbnail: View {
             .clipShape(.rect(cornerRadius: 7))
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.quaternary) }
             .accessibilityHidden(true)
-            .task(id: id) {
+            .task(id: link.id) {
                 image = nil
-                guard let bytes = data() else { return }
+                guard let asset = link.asset, let bytes = asset.originalData else { return }
+                let pdf = asset.type == "com.adobe.pdf"
                 let preview = await Task.detached(priority: .utility) { [pdf] in
                     if pdf {
                         return PDFDocument(data: bytes)?.page(at: 0)?
@@ -35,68 +35,39 @@ struct ScanThumbnail: View {
     }
 }
 
-struct ScanSuggestion: View {
-    let action: LocalizedStringKey
-    let value: String
-    var caption: LocalizedStringKey?
-    var undoLabel: LocalizedStringKey?
-    let use: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+struct ScanActions: View {
+    @Environment(Storage.self) private var storage
+    let link: Assignment
+    let reader: ScanReader
+    @Binding var showingText: Bool
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(spacing: 12))
-        VStack(spacing: 0) {
-            Divider()
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
-                    Text(value).font(.subheadline).textSelection(.enabled)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: use) {
-                    HStack(spacing: 4) {
-                        if undoLabel != nil { Image(systemName: "checkmark") }
-                        Text(action)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .frame(minHeight: 44).contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .layoutPriority(1)
-                .accessibilityLabel(Text(undoLabel ?? action))
-                .accessibilityValue(value)
-            }
-            .padding(.top, 4)
+        Button("Review details", systemImage: "checklist") {
+            reader.session = ScanSession(role: link.role, scans: [link])
+        }
+        Button("Read Again", systemImage: "text.viewfinder") {
+            reader.read(link, storage: storage)
+            reader.session = ScanSession(role: link.role, scans: [link])
+        }
+        .disabled(reader.pending.contains(link.id))
+        if !link.recognizedText.isEmpty {
+            Button("Extracted Text", systemImage: "text.alignleft") { showingText = true }
         }
     }
 }
 
-struct ScanTextSuggestion: View {
-    let action: LocalizedStringKey
-    let undoLabel: LocalizedStringKey
-    let suggestion: String
-    var displayValue: String?
-    @Binding var current: String
-    @State private var previous: String?
+struct ExtractedText: View {
+    @Environment(\.dismiss) private var dismiss
+    let text: String
 
     var body: some View {
-        let canUndo = previous != nil && current == suggestion
-        if canUndo || current.trimmed != suggestion {
-            ScanSuggestion(
-                action: canUndo ? "Undo" : action, value: displayValue ?? suggestion,
-                undoLabel: canUndo ? undoLabel : nil
-            ) {
-                if canUndo, let previous {
-                    current = previous
-                    self.previous = nil
-                } else {
-                    previous = current
-                    current = suggestion
-                }
+        NavigationStack {
+            ScrollView {
+                Text(text).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding()
             }
-            .onChange(of: current) { if current != suggestion { previous = nil } }
+            .navigationTitle("Extracted Text").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
         }
     }
 }
@@ -104,8 +75,7 @@ struct ScanTextSuggestion: View {
 struct ReceiptRow: View {
     @Environment(Storage.self) private var storage
     let link: Assignment
-    @Binding var draft: ItemDraft
-    let reader: ReceiptReader
+    let reader: ScanReader
     let open: () -> Void
     @State private var name = ""
     @State private var renaming = false
@@ -124,7 +94,7 @@ struct ReceiptRow: View {
             HStack(spacing: 10) {
                 Button(action: open) {
                     HStack(spacing: 10) {
-                        ScanThumbnail(id: link.id, data: { link.asset?.originalData }, pdf: pdf)
+                        ScanThumbnail(link: link)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
                             if reader.pending.contains(link.id) {
@@ -149,12 +119,7 @@ struct ReceiptRow: View {
                         name = title
                         renaming = true
                     }
-                    Button("Read Again", systemImage: "text.viewfinder") {
-                        reader.read(link, storage: storage, draft: $draft)
-                    }.disabled(reader.pending.contains(link.id))
-                    if !link.recognizedText.isEmpty {
-                        Button("Extracted Text", systemImage: "text.alignleft") { showingText = true }
-                    }
+                    ScanActions(link: link, reader: reader, showingText: $showingText)
                     Button("Delete Receipt", systemImage: "trash", role: .destructive) { deleting = true }
                 } label: {
                     Label("Receipt Options", systemImage: "ellipsis.circle")
@@ -165,24 +130,15 @@ struct ReceiptRow: View {
             if !link.recognitionError.isEmpty {
                 Text(link.recognitionError).font(.caption).foregroundStyle(.secondary)
             }
-            if let store = fields.store {
-                ScanTextSuggestion(
-                    action: "Set store", undoLabel: "Undo store change", suggestion: store, current: $draft.store)
-                    .id(store)
-            }
-            if let date = fields.date, let decoded = CalendarField.decode(date) {
-                ScanTextSuggestion(
-                    action: "Set date", undoLabel: "Undo date change", suggestion: date,
-                    displayValue: decoded.formatted(date: .abbreviated, time: .omitted), current: $draft.purchased)
-                    .id(date)
-            }
-            if let total = fields.total {
-                ReceiptPrice(total: total, draft: $draft)
-                    .id(total)
-            }
         }
         .padding(.vertical, 6)
         .onChange(of: link.recognizedText, initial: true) { fields = ReceiptFields(link.recognizedText) }
+        .task(id: link.id) {
+            // Derive the preview direction once for receipts saved before orientation was recorded.
+            if !pdf, link.scanQuarterTurns == nil, !reader.pending.contains(link.id) {
+                reader.read(link, storage: storage, orientationOnly: true)
+            }
+        }
         .alert("Rename Receipt", isPresented: $renaming) {
             TextField("Receipt name", text: $name)
             Button("Save") {
@@ -194,63 +150,7 @@ struct ReceiptRow: View {
             Button("Cancel", role: .cancel) {}
         }
         .modifier(DeleteConfirmation(name: "Receipt", showing: $deleting) { try storage.remove([link]) })
-        .sheet(isPresented: $showingText) {
-            NavigationStack {
-                ScrollView {
-                    Text(link.recognizedText).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding()
-                }
-                .navigationTitle("Extracted Text").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { showingText = false } }
-            }
-        }
+        .sheet(isPresented: $showingText) { ExtractedText(text: link.recognizedText) }
         .problem($error)
-    }
-}
-
-struct ReceiptPrice: View {
-    let total: Int
-    @Binding var draft: ItemDraft
-    @State private var confirming = false
-    @State private var change: (previous: String, applied: String)?
-
-    static func price(cents: Int, units: Int) -> String {
-        let value = cents / units + (cents % units * 2 >= units ? 1 : 0)
-        return (Decimal(value) / 100).description
-    }
-
-    var body: some View {
-        let amount = (Decimal(total) / 100).usd
-        let canUndo = change?.applied == draft.price
-        let price = canUndo ? (Decimal(string: draft.price) ?? 0).usd : ""
-        ScanSuggestion(
-            action: canUndo ? "\(price) · Undo" : "Set price…", value: amount,
-            caption: "Receipt total", undoLabel: canUndo ? "Undo price change" : nil
-        ) {
-            if canUndo, let change {
-                draft.price = change.previous
-                self.change = nil
-            } else {
-                confirming = true
-            }
-        }
-        .onChange(of: draft.price) { if change?.applied != draft.price { change = nil } }
-        .confirmationDialog("Apply \(amount)?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Use as Unit Price") { apply(Self.price(cents: total, units: 1)) }
-            if let count = Int(draft.quantity), (2...99999).contains(count) {
-                let split = Self.price(cents: total, units: count)
-                let unitPrice = (Decimal(string: split) ?? 0).usd
-                Button("Divide by \(count) · \(unitPrice) each") { apply(split) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Use only if this receipt covers this item alone. Unit prices round to the nearest cent.")
-        }
-    }
-
-    private func apply(_ price: String) {
-        guard draft.price != price else { return }
-        change = (draft.price, price)
-        draft.price = price
     }
 }

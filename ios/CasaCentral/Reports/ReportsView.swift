@@ -1,59 +1,71 @@
 import PDFKit
 import SwiftUI
 
+private struct ReportRequest: Equatable {
+    let revision: Int
+    let options: ReportOptions
+    let attempt: Int
+}
+
+private struct ReportPreview {
+    let request: ReportRequest
+    let file: ExportFile
+    let document: PDFDocument
+}
+
 struct ReportScreen: View {
     @Environment(Storage.self) private var storage
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("organizer") private var organizer = ""
     @AppStorage("business") private var business = ""
+    @AppStorage("phone") private var organizerPhone = ""
+    @AppStorage("email") private var organizerEmail = ""
     let home: Home
     @State private var options = ReportOptions()
-    @State private var file: ReportFile?
-    @State private var pdf: PDFDocument?
+    @State private var rotations = ReceiptRotations()
+    @State private var preview: ReportPreview?
     @State private var error: String?
-    @State private var exporting: Task<Void, Never>?
-    @State private var savedRevision = -1
-    @State private var previous: ReportOptions?
+    @State private var attempt = 0
     @State private var saving = false
     @State private var sharing = false
     @State private var showOptions = false
 
-    private var current: ReportOptions {
-        var result = options
-        result.organizer = organizer
-        result.business = business
-        return result
+    private var request: ReportRequest {
+        var settings = options
+        settings.organizer = organizer
+        settings.business = business
+        settings.organizerPhone = organizerPhone
+        settings.organizerEmail = organizerEmail
+        return ReportRequest(revision: storage.revision, options: settings, attempt: attempt)
     }
-    private var stale: Bool { savedRevision != storage.revision || previous != current }
 
     var body: some View {
+        let request = request
+        let empty = home.items.isEmpty
+        let ready = preview?.request == request
         GeometryReader { proxy in
-            let wide = proxy.size.width >= 750 && pdf != nil
-            let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-            layout {
-                if wide || pdf == nil || showOptions {
-                    ReportControls(
-                        home: home, options: $options, stale: stale, generated: pdf != nil,
-                        previewVisible: wide, busy: exporting != nil,
-                        generate: generate, cancel: { exporting?.cancel() }
-                    )
-                    .frame(width: wide ? 330 : nil)
-                }
-                if let pdf, wide || !showOptions {
-                    PDFPreview(document: pdf)
+            let wide = proxy.size.width >= 750
+            HStack(spacing: 0) {
+                if wide || empty || showOptions {
+                    ReportControls(home: home, options: $options)
+                        .padding(.trailing, wide && !empty ? 16 : 0)
+                        .background(Color(uiColor: .systemGroupedBackground))
+                        .frame(width: wide && !empty ? 330 : nil)
                         .safeAreaInset(edge: .bottom) {
-                            if !wide {
-                                Button("Report Options", systemImage: "slider.horizontal.3") {
-                                    showOptions = true
-                                }
-                                .buttonStyle(.bordered).padding(8).background(.regularMaterial, in: Capsule())
-                                .padding(.bottom, 8)
+                            if !wide && !empty {
+                                Button("View PDF", systemImage: "doc.richtext") { showOptions = false }
+                                    .buttonStyle(AccentButtonStyle()).controlSize(.large).padding()
                             }
                         }
-                        .overlay(alignment: .top) {
-                            if stale {
-                                Text("Preview out of date").font(.headline).padding(10).background(
-                                    .regularMaterial, in: Capsule()
-                                ).padding()
+                }
+                if !empty && (wide || !showOptions) {
+                    ReportCanvas(document: preview?.document, ready: ready, error: error) { attempt += 1 }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .safeAreaInset(edge: .bottom) {
+                            if !wide {
+                                Button("Report Options", systemImage: "slider.horizontal.3") { showOptions = true }
+                                    .buttonStyle(.bordered).padding(8).background(.regularMaterial, in: Capsule())
+                                    .padding(.bottom, 8)
                             }
                         }
                 }
@@ -62,59 +74,93 @@ struct ReportScreen: View {
         .navigationTitle("Inventory Report")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if file != nil {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Save to Files", systemImage: "folder") { saving = true }.disabled(
-                        stale || exporting != nil)
-                    Button("Print or Share", systemImage: "square.and.arrow.up") { sharing = true }.disabled(
-                        stale || exporting != nil)
+            if !empty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { saving = true } label: {
+                        HStack {
+                            Image(systemName: "arrow.down.circle")
+                            if sizeClass == .regular { Text("Download PDF") }
+                        }
+                    }
+                    .accessibilityLabel("Download PDF")
+                    .accessibilityHint("Saves a copy to Files.")
+                    .disabled(!ready)
+                }
+                if #available(iOS 26, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Print or Share", systemImage: "square.and.arrow.up") { sharing = true }
+                        .disabled(!ready)
                 }
             }
         }
         .sheet(isPresented: $saving) {
-            if let file { SaveReport(url: file.url) }
+            if let preview { SaveReport(url: preview.file.url) }
         }
         .sheet(isPresented: $sharing) {
-            if let file { ShareReport(url: file.url) }
+            if let preview { ShareFile(url: preview.file.url) }
         }
-        .problem($error)
+        .task(id: empty || saving || sharing ? nil : request) {
+            guard !empty, !saving, !sharing, !ready else { return }
+            await generate(request)
+        }
         .onDisappear {
-            exporting?.cancel()
             if !saving && !sharing {
-                pdf = nil
-                file?.remove()
-                file = nil
+                preview?.file.remove()
+                preview = nil
             }
         }
     }
 
-    private func generate() {
-        guard !home.items.isEmpty, exporting == nil else { return }
-        if pdf != nil && !stale {
-            showOptions = false
-            return
-        }
-        let revision = storage.revision
-        let settings = current
-        exporting = Task {
-            defer { exporting = nil }
-            do {
-                let result = try await Export.generate(
-                    container: storage.container, homeID: home.id, options: settings)
-                guard !Task.isCancelled, let document = PDFDocument(url: result.url) else {
-                    result.remove()
-                    if !Task.isCancelled { error = "Unable to open the report." }
-                    return
-                }
-                showOptions = false
-                pdf = document
-                file?.remove()
-                file = result
-                savedRevision = revision
-                previous = settings
-            } catch is CancellationError {
+    private func generate(_ request: ReportRequest) async {
+        error = nil
+        do {
+            // Coalesce switch changes before starting another full-resolution export.
+            try await Task.sleep(for: .milliseconds(250))
+            let file = try await Export.generate(
+                container: storage.container, homeID: home.id, options: request.options, rotations: rotations)
+            guard !Task.isCancelled, request == self.request else {
+                file.remove()
                 return
-            } catch { self.error = error.localizedDescription }
+            }
+            guard let document = PDFDocument(url: file.url) else {
+                file.remove()
+                throw InventoryError("Unable to open the report.")
+            }
+            let previous = preview
+            preview = ReportPreview(request: request, file: file, document: document)
+            previous?.file.remove()
+        } catch {
+            guard !Task.isCancelled, request == self.request else { return }
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct ReportCanvas: View {
+    let document: PDFDocument?
+    let ready: Bool
+    let error: String?
+    let retry: () -> Void
+
+    var body: some View {
+        if let error, !ready {
+            ContentUnavailableView {
+                Label("Couldn’t create PDF", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Retry", action: retry)
+            }
+        } else {
+            ZStack {
+                if let document { PDFPreview(document: document) }
+                if !ready {
+                    ProgressView("Generating PDF…")
+                        .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
         }
     }
 }
@@ -122,62 +168,36 @@ struct ReportScreen: View {
 private struct ReportControls: View {
     let home: Home
     @Binding var options: ReportOptions
-    let stale: Bool
-    let generated: Bool
-    let previewVisible: Bool
-    let busy: Bool
     @Environment(Storage.self) private var storage
-    let generate: () -> Void
-    let cancel: () -> Void
 
     var body: some View {
         let _ = storage.revision
         let items = home.items
         let missing = items.filter { $0.cents == nil }.count
         let receipts = items.reduce(0) { $0 + $1.receipts.count }
-        VStack(spacing: 0) {
-            Form {
-                Section {
-                    Text(home.name).font(.headline)
-                    LabeledContent("Inventory value", value: home.total.usd)
-                    Text(
-                        "\(items.count) \(items.count == 1 ? "item" : "items") · \(home.pending) to sort · \(receipts) \(receipts == 1 ? "receipt" : "receipts")"
-                    )
-                    .font(.subheadline).foregroundStyle(.secondary)
-                } footer: {
-                    if items.isEmpty {
-                        Text("Create at least one item in a room to generate a PDF.")
-                    } else if missing > 0 {
-                        Text("Items without a price appear in the report but don’t count toward the total.")
-                    }
-                }
-                Section("Include") {
-                    Toggle("Cover details", isOn: $options.cover)
-                    Toggle("Room overviews", isOn: $options.overviews)
-                    Toggle("Item photos and Photos to Sort", isOn: $options.photos)
-                    Toggle("Receipts", isOn: $options.receipts)
-                }.disabled(busy)
-            }
-            .listSectionSpacing(.compact)
-            HStack {
-                if busy {
-                    ProgressView("Generating PDF…")
-                    Spacer()
-                    Button("Cancel", action: cancel)
-                } else if previewVisible && !stale {
-                    Label("PDF up to date", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                } else {
-                    Button(action: generate) {
-                        Label(
-                            generated ? (stale ? "Update PDF" : "View PDF") : "Generate PDF",
-                            systemImage: "doc.richtext"
-                        )
-                        .frame(maxWidth: .infinity)
-                    }.buttonStyle(AccentButtonStyle()).controlSize(.large).disabled(items.isEmpty)
+        Form {
+            Section {
+                Text(home.name).font(.headline)
+                LabeledContent("Inventory value", value: home.total.usd)
+                Text(
+                    "\(items.count) \(items.count == 1 ? "item" : "items") · \(home.pending) to sort · \(receipts) \(receipts == 1 ? "receipt" : "receipts")"
+                )
+                .font(.subheadline).foregroundStyle(.secondary)
+            } footer: {
+                if items.isEmpty {
+                    Text("Create at least one item in a room to generate a PDF.")
+                } else if missing > 0 {
+                    Text("Items without a price appear in the report but don’t count toward the total.")
                 }
             }
-            .padding().background(.bar)
+            Section("Include") {
+                Toggle("Cover details", isOn: $options.cover)
+                Toggle("Room overviews", isOn: $options.overviews)
+                Toggle("Item photos and Photos to Sort", isOn: $options.photos)
+                Toggle("Receipts", isOn: $options.receipts)
+            }.disabled(items.isEmpty)
         }
+        .listSectionSpacing(.compact)
     }
 }
 
@@ -189,7 +209,7 @@ private struct SaveReport: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 }
 
-private struct ShareReport: UIViewControllerRepresentable {
+struct ShareFile: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: [url], applicationActivities: nil)

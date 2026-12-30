@@ -232,7 +232,11 @@ export async function generateReport(
           dates.length ? [...new Set(dates)].join(' – ') : '—',
           `Prepared by ${readable(data.organizer.name)}`,
           readable(data.organizer.business),
-        ].join('\n'),
+          data.organizer.phone?.trim(),
+          data.organizer.email?.trim(),
+        ]
+          .filter(Boolean)
+          .join('\n'),
       ],
     ];
     const width = (516 - 40) / 3;

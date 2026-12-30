@@ -42,8 +42,8 @@ struct ItemEditor: View {
     @Binding var appended: PhotoAddition?
     @State private var choosing = false
     @State private var removed: RemovedPhoto?
-    @State private var inspectingReceipt: Assignment?
-    @State private var reader = ReceiptReader()
+    @State private var inspectingScan: Assignment?
+    @State private var reader = ScanReader()
     @State private var draft: ItemDraft
     @State private var saved: ItemDraft
     @State private var message: String?
@@ -65,6 +65,7 @@ struct ItemEditor: View {
 
     var body: some View {
         let _ = storage.revision
+        @Bindable var reader = reader
         ScrollViewReader { proxy in
             Form {
                 Section {
@@ -98,11 +99,12 @@ struct ItemEditor: View {
                 }
                 Section("Optional details") {
                     Attachments(
-                        item: item, draft: $draft, capture: $capture, reader: reader, inspecting: $inspectingReceipt,
+                        item: item, reader: reader, inspecting: $inspectingScan,
                         loading: $loading
                     )
                     PurchaseFields(item: item, draft: $draft)
-                    SerialNumberField(item: item, draft: $draft)
+                    SerialNumberField(
+                        item: item, draft: $draft, reader: reader, inspecting: $inspectingScan, loading: $loading)
                     ProductFields(item: item, draft: $draft, proxy: proxy)
                 }
             }
@@ -156,7 +158,7 @@ struct ItemEditor: View {
         .confirmationDialog("Discard unsaved changes?", isPresented: $discard) {
             Button("Discard Changes", role: .destructive) { dismiss() }
         }
-        .sheet(item: $inspectingReceipt) { link in ReceiptPreview(link: link) }
+        .sheet(item: $inspectingScan) { link in ScanPreview(link: link) }
         .fullScreenCover(item: $inspect) { initial in
             let _ = storage.revision
             PhotoReview(photos: item.photos, initial: initial.id, item: item) {
@@ -169,12 +171,11 @@ struct ItemEditor: View {
         }
         .fullScreenCover(item: $capture) { role in
             if let room = item.room {
-                CaptureView(
-                    room: room, role: role, item: item,
-                    receiptSaved: { link in
-                        reader.read(link, storage: storage, draft: $draft)
-                    })
+                CaptureView(room: room, role: role, item: item)
             }
+        }
+        .fullScreenCover(item: $reader.session) { session in
+            ScanFlow(session: session, item: item, draft: $draft, reader: reader)
         }
         .sheet(isPresented: $choosing) {
             if let room = item.room {
@@ -190,9 +191,10 @@ struct ItemEditor: View {
                 }
             }
         } message: {
-            Text("The item and receipts will be permanently deleted. Photos return to Photos to Sort.")
+            Text("The item, receipts and label scans will be permanently deleted. Item photos return to Photos to Sort.")
         }
         .problem($errorText)
+        .problem(Binding(get: { reader.error }, set: { reader.error = $0 }))
     }
 
     private var moveMenu: some View {

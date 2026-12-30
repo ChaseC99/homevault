@@ -145,6 +145,7 @@ struct Original: Sendable {
                 link.recognizedText = old.recognizedText
                 link.recognitionError = old.recognitionError
                 link.receiptName = old.receiptName
+                link.scanQuarterTurns = old.scanQuarterTurns
             case (let asset as MediaAsset, let old as MediaAsset):
                 asset.exteriorPosition = old.exteriorPosition
             default: break
@@ -157,15 +158,16 @@ struct Original: Sendable {
     {
         guard let home = room.home, room.modelContext != nil, !room.isDeleted,
             item == nil || item?.room?.id == room.id,
-            role != .receipt || item != nil, role != .overview || item == nil,
+            (role != .receipt && role != .serial) || item != nil, role != .overview || item == nil,
             original.type != "com.adobe.pdf" || role == .receipt
         else { throw InventoryError("Choose a valid room and item for this attachment.") }
         let id = original.id
         if let existing = try context.fetch(FetchDescriptor<MediaAsset>(predicate: #Predicate { $0.id == id }))
             .first
         {
-            guard let link = existing.links?.first, link.room?.id == room.id, link.role == role,
-                link.item?.id == item?.id
+            guard let link = existing.links?.first(where: {
+                $0.room?.id == room.id && $0.role == role && $0.item?.id == item?.id
+            })
             else { throw InventoryError("This photo is already saved elsewhere.") }
             return link
         }
@@ -175,6 +177,22 @@ struct Original: Sendable {
                 data: original.data)
             context.insert(asset)
             let link = Assignment(asset: asset, room: room, role: role, sequence: home.nextSequence)
+            home.nextSequence += 1
+            context.insert(link)
+            link.item = item
+            return link
+        }
+    }
+
+    /// Keep the label even if the gallery photo is later moved or removed.
+    func serialScan(of photo: Assignment, for item: Belonging) throws -> Assignment {
+        guard photo.modelContext == context, !photo.isDeleted, photo.role == .item, photo.item == item,
+            let room = item.room, photo.room == room, let home = room.home,
+            let asset = photo.asset, asset.originalData != nil
+        else { throw InventoryError("Original photo unavailable.") }
+        if let saved = item.serialScans.first(where: { $0.asset == asset }) { return saved }
+        return try write {
+            let link = Assignment(asset: asset, room: room, role: .serial, sequence: home.nextSequence)
             home.nextSequence += 1
             context.insert(link)
             link.item = item

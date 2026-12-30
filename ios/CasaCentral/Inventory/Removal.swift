@@ -6,14 +6,14 @@ extension Storage {
         try remove(room.assignments ?? []) { context.delete(room) }
     }
 
-    /// Detach originals before deleting the item. Receipt cleanup and the move back
+    /// Detach originals before deleting the item. Scan cleanup and the move back
     /// to the room's capture queue must either both succeed or both roll back.
     func remove(_ item: Belonging) throws {
         let photos = item.photos
         guard item.modelContext == context, !item.isDeleted, let room = item.room,
             photos.allSatisfy({ $0.room == room })
         else { throw InventoryError("Choose an item in this room.") }
-        try remove(item.receipts) {
+        try remove(item.receipts + item.serialScans) {
             for photo in photos { photo.item = nil }
             context.delete(item)
         }
@@ -25,8 +25,8 @@ extension Storage {
         var retired = [UUID]()
         try write {
             for link in links {
-                if link.room?.coverID == link.asset?.id { link.room?.coverID = nil }
-                if link.item?.coverID == link.asset?.id { link.item?.coverID = nil }
+                if link.role == .overview, link.room?.coverID == link.asset?.id { link.room?.coverID = nil }
+                if link.role == .item, link.item?.coverID == link.asset?.id { link.item?.coverID = nil }
                 context.delete(link)
             }
             for asset in candidates where asset.home?.coverID != asset.id && asset.exteriorPosition == nil {

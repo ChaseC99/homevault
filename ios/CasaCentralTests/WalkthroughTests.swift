@@ -144,18 +144,23 @@ extension CasaCentralTests {
         var form = ItemDraft(item)
         form.store = "My store"
         form.price = "123.45"
-        let reader = ReceiptReader()
-        reader.read(link, storage: storage, draft: Binding(get: { form }, set: { form = $0 }))
+        let reader = ScanReader()
+        reader.importScan(link, storage: storage)
+        reader.finishImport()
         await reader.finish()
         #expect(reader.pending.isEmpty)
         #expect(!link.recognizedText.isEmpty)
         #expect(link.asset?.originalData == original.data)
         #expect(form.store == "My store" && form.price == "123.45")
         #expect(link.receiptName == "Desk invoice")
+        #expect(form.purchased.isEmpty)
+        let details = ScanDetail.suggestions(role: .receipt, text: link.recognizedText, draft: form)
+        ScanDetail.apply(details, to: &form)
+        #expect(form.store == "My store" && form.price == "123.45")
         #expect(form.purchased == "2026-11-21")
     }
 
-    @Test func explicitReceiptPricesRoundToNearestCent() throws {
+    @Test func suggestedReceiptPricesRoundToNearestCent() throws {
         #expect(try ItemDraft.cents(ReceiptPrice.price(cents: 76000, units: 1)) == 76000)
         #expect(try ItemDraft.cents(ReceiptPrice.price(cents: 999, units: 2)) == 500)
         #expect(try ItemDraft.cents(ReceiptPrice.price(cents: 100, units: 3)) == 33)

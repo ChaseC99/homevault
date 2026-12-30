@@ -408,11 +408,11 @@ enum Recognition {
     // the scale of the detected text, keeping the original if the retry loses information.
     private static func receiptText(
         _ observations: [RecognizedTextObservation], request: RecognizeTextRequest, image: () -> CIImage?
-    ) async throws -> String {
-        let original = TextLayout.text(observations)
+    ) async throws -> ScanReading {
+        let original = TextLayout.scan(observations)
         let area = observations.reduce(CGRect.null) { $0.union($1.boundingBox.cgRect) }
         guard observations.count >= 5, area.width * area.height < 0.45 else { return original }
-        let first = ReceiptFields(original)
+        let first = ReceiptFields(original.text)
         guard first.date == nil || first.total == nil, let image = image() else { return original }
 
         let bounds = image.extent
@@ -424,8 +424,8 @@ enum Recognition {
             try Task.checkCancellation()
             return original
         }
-        let focused = TextLayout.text(retry)
-        let second = ReceiptFields(focused)
+        let focused = TextLayout.scan(retry)
+        let second = ReceiptFields(focused.text)
         guard first.store == nil || first.store?.lowercased() == second.store?.lowercased(),
             first.date == nil || first.date == second.date,
             first.total == nil || first.total == second.total,
@@ -460,47 +460,51 @@ enum Recognition {
 
     // When a label occupies a small part of a large photo, Vision can miss
     // fine print. Retry once around the text only for an incomplete reading.
-    private static func productText(_ data: Data, request: RecognizeTextRequest) async throws -> String {
+    private static func productText(_ data: Data, request: RecognizeTextRequest) async throws -> ScanReading {
         let input = CIImage(data: data, options: [.applyOrientationProperty: true])
         if let input {
             let short = min(input.extent.width, input.extent.height)
             let long = max(input.extent.width, input.extent.height)
             if short > 0, long < 1800, long <= 800 || long / short >= 3, let frame = scaledLabel(input) {
-                return TextLayout.text(try await request.perform(on: frame), productLabel: true)
+                return TextLayout.scan(try await request.perform(on: frame), productLabel: true)
             }
         }
         let observations = try await request.perform(on: data)
-        let text = TextLayout.text(observations, productLabel: true)
+        let original = TextLayout.scan(observations, productLabel: true)
         let area = observations.reduce(CGRect.null) { $0.union($1.boundingBox.cgRect) }
         guard observations.count >= 3, area.width * area.height < 0.6,
             let input, max(input.extent.width, input.extent.height) > 1800
-        else { return text }
-        let first = ProductFieldsScan(text)
-        guard first.brand != nil, first.serial == nil || first.model == nil else { return text }
+        else { return original }
+        let first = ProductFieldsScan(original.text)
+        guard first.brand != nil, first.serial == nil || first.model == nil else { return original }
         let bounds = input.extent
         let region = area.insetBy(dx: -0.04, dy: -0.04)
             .applying(CGAffineTransform(scaleX: bounds.width, y: bounds.height))
             .integral.intersection(bounds)
         try Task.checkCancellation()
-        guard !region.isEmpty else { return text }
+        guard !region.isEmpty else { return original }
         var focused = request
         focused.minimumTextHeightFraction = 0.005
         guard let cg = scaledLabel(input.cropped(to: region)),
             let retry = try? await focused.perform(on: cg)
         else {
             try Task.checkCancellation()
-            return text
+            return original
         }
-        let candidate = TextLayout.text(retry, productLabel: true)
-        let second = ProductFieldsScan(candidate)
+        let candidate = TextLayout.scan(retry, productLabel: true)
+        let second = ProductFieldsScan(candidate.text)
         guard second.brand == first.brand, second.model != nil, second.serial != nil,
             first.model == nil || first.model == second.model,
             first.serial == nil || first.serial == second.serial
-        else { return text }
+        else { return original }
         return candidate
     }
 
     static func read(_ data: Data, pdf: Bool, productLabel: Bool = false) async throws -> String {
+        try await scan(data, pdf: pdf, productLabel: productLabel).text
+    }
+
+    static func scan(_ data: Data, pdf: Bool, productLabel: Bool = false) async throws -> ScanReading {
         let task = Task.detached(priority: .userInitiated) {
             var request = RecognizeTextRequest()
             request.recognitionLevel = .accurate
@@ -532,9 +536,11 @@ enum Recognition {
                 let image = page.thumbnail(of: CGSize(width: 1600, height: 2100), for: .mediaBox)
                 guard let cgImage = image.cgImage else { continue }
                 let observations = try await request.perform(on: cgImage)
-                pages.append(try await receiptText(observations, request: request) { CIImage(cgImage: cgImage) })
+                let reading = try await receiptText(observations, request: request) { CIImage(cgImage: cgImage) }
+                pages.append(reading.text)
             }
-            return pages.joined(separator: "\n").trimmed
+            // PDFKit handles each page's own rotation in the viewer.
+            return ScanReading(text: pages.joined(separator: "\n").trimmed, rotation: .upright)
         }
         return try await withTaskCancellationHandler {
             try await task.value

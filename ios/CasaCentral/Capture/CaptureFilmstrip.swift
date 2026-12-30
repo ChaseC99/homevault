@@ -29,7 +29,7 @@ struct CaptureFilmstrip: View {
                         Button {
                             inspect(link)
                         } label: {
-                            Thumbnail(asset: link.asset, side: side)
+                            Thumbnail(asset: link.asset, side: side, rotation: link.previewRotation)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 11)
                                         .strokeBorder(Color.accentColor, lineWidth: current == link.id ? 2.5 : 0)

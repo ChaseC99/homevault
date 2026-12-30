@@ -25,6 +25,7 @@ struct Thumbnail: View {
     let asset: MediaAsset?
     var symbol = "photo"
     var side: CGFloat?
+    var rotation: ScanRotation = .upright
     @State private var image: CGImage?
     var body: some View {
         Color.accentColor.opacity(0.09)
@@ -32,7 +33,7 @@ struct Thumbnail: View {
             .frame(width: side, height: side)
             .overlay {
                 if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    Image(uiImage: rotation.applying(to: UIImage(cgImage: image))).resizable().scaledToFill()
                 } else {
                     Image(systemName: symbol).font(.title3).foregroundStyle(.tint)
                 }
@@ -52,37 +53,10 @@ struct Thumbnail: View {
     }
 }
 
-struct Inspector: View {
-    @Environment(\.dismiss) private var dismiss
-    let asset: MediaAsset
-    let title: String
-    var deleteName = "Photo"
-    var onDelete: (() throws -> Void)?
-    @State private var scale: CGFloat = 1
-
-    var body: some View {
-        NavigationStack {
-            ZoomablePhoto(asset: asset, scale: $scale)
-                .background(.black)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if let onDelete {
-                        ToolbarItem(placement: .topBarLeading) {
-                            DeleteMediaMenu(name: deleteName, action: onDelete)
-                        }
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
-    }
-}
-
 struct ZoomablePhoto: View {
     let asset: MediaAsset
     @Binding var scale: CGFloat
+    var rotation: ScanRotation = .upright
     @GestureState private var magnification: CGFloat = 1
 
     var body: some View {
@@ -90,7 +64,7 @@ struct ZoomablePhoto: View {
             if let data = asset.originalData, let image = UIImage(data: data) {
                 let zoom = min(12, max(1, scale * magnification))
                 ScrollView([.vertical, .horizontal]) {
-                    Image(uiImage: image).resizable().scaledToFit()
+                    Image(uiImage: rotation.applying(to: image)).resizable().scaledToFit()
                         .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
                         .onTapGesture(count: 2) { scale = scale == 1 ? 3 : 1 }
                 }
@@ -110,12 +84,18 @@ struct ZoomablePhoto: View {
 struct DeleteMediaMenu: View {
     let name: String
     var convertToItem: (() throws -> Void)?
+    var rotate: (() throws -> Void)?
     let action: () throws -> Void
     @State private var confirming = false
     @State private var error: String?
 
     var body: some View {
         Menu("More Actions", systemImage: "ellipsis") {
+            if let rotate {
+                Button("Rotate Right", systemImage: "rotate.right") {
+                    do { try rotate() } catch { self.error = error.localizedDescription }
+                }
+            }
             if let convertToItem {
                 Button("Convert to Item", systemImage: "shippingbox") {
                     do { try convertToItem() } catch { self.error = error.localizedDescription }

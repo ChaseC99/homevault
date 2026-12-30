@@ -28,7 +28,7 @@ struct ItemDraft: Equatable {
         notes = item.notes
     }
 
-    static func cents(_ input: String) throws -> Int? {
+    static func cents(_ input: String, quantity: Int = 1) throws -> Int? {
         let text = input.trimmed
         guard !text.isEmpty else { return nil }
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
@@ -39,6 +39,9 @@ struct ItemDraft: Equatable {
         else {
             throw InventoryError("Enter a nonnegative unit price with up to two decimal places.")
         }
+        guard quantity > 0, value <= 9_007_199_254_740_991 / quantity else {
+            throw InventoryError("Price is too large.")
+        }
         return value
     }
 
@@ -46,8 +49,7 @@ struct ItemDraft: Equatable {
         guard let count = Int(quantity), (1...99999).contains(count) else {
             throw InventoryError("Quantity must be a whole number from 1 to 99,999.")
         }
-        let value = try Self.cents(price)
-        guard (value ?? 0) <= 9_007_199_254_740_991 / count else { throw InventoryError("Price is too large.") }
+        let value = try Self.cents(price, quantity: count)
         item.name = name.trimmed
         item.category = category
         item.brand = brand
@@ -169,7 +171,7 @@ extension Storage {
         }
         try write {
             for photo in item.links ?? [] {
-                if source.coverID == photo.asset?.id { source.coverID = nil }
+                if photo.role != .serial, source.coverID == photo.asset?.id { source.coverID = nil }
                 photo.room = room
             }
             item.number = (room.items.last?.number ?? 0) + 1

@@ -194,15 +194,14 @@ private struct PropertyWorkspace: View {
             }
         }
         .sheet(isPresented: $editing) { PropertyForm(home: home) { _ in } }
-        .sheet(isPresented: $report) {
+        .fullScreenCover(isPresented: $report) {
             NavigationStack {
                 ReportScreen(home: home)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Close") { report = false } }
                     }
             }
-            .presentationSizing(.page)
-            .presentationDragIndicator(.visible)
+            .interactiveDismissDisabled()
         }
     }
 }

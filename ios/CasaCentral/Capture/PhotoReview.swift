@@ -35,7 +35,8 @@ struct PhotoReview: View {
                 TabView(selection: $selection) {
                     ForEach(photos) { photo in
                         Tab(value: photo.id) {
-                            PhotoPage(asset: photo.asset, selected: photo.id == selection)
+                            PhotoPage(asset: photo.asset, selected: photo.id == selection,
+                                      rotation: photo.previewRotation)
                         }
                     }
                 }

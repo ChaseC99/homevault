@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum InventorySchema: VersionedSchema {
-    static let versionIdentifier = Schema.Version(3, 0, 0)
+    static let versionIdentifier = Schema.Version(4, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Home.self, Room.self, Belonging.self, MediaAsset.self, Assignment.self]
     }
@@ -121,12 +121,13 @@ enum InventorySchema: VersionedSchema {
             .leading(coverID)
     }
     var receipts: [Assignment] { (links ?? []).filter { $0.role == .receipt }.sorted(by: Assignment.earlier) }
+    var serialScans: [Assignment] { (links ?? []).filter { $0.role == .serial }.sorted(by: Assignment.earlier) }
     var hasReceipt: Bool { links?.contains { $0.role == .receipt } == true }
     var cover: MediaAsset? { photos.first { $0.asset?.id == coverID }?.asset ?? photos.first?.asset }
     var total: Decimal { Decimal(cents ?? 0) * Decimal(quantity) / 100 }
 }
 
-enum Role: String, Sendable { case overview, item, receipt }
+enum Role: String, Sendable { case overview, item, receipt, serial }
 
 @Model final class Assignment {
     var id = UUID()
@@ -139,6 +140,8 @@ enum Role: String, Sendable { case overview, item, receipt }
     var recognizedText = ""
     var recognitionError = ""
     var receiptName: String?
+    // Clockwise turns after EXIF orientation, specific to this use of the original.
+    var scanQuarterTurns: Int?
 
     init(asset: MediaAsset, room: Room, role: Role, sequence: Int) {
         self.asset = asset

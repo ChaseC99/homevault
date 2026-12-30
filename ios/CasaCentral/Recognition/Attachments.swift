@@ -19,9 +19,7 @@ struct PDFPreview: UIViewRepresentable {
 struct Attachments: View {
     @Environment(Storage.self) private var storage
     let item: Belonging
-    @Binding var draft: ItemDraft
-    @Binding var capture: Role?
-    let reader: ReceiptReader
+    let reader: ScanReader
     @State private var importing = false
     @State private var expanded = false
     @State private var error: String?
@@ -34,7 +32,7 @@ struct Attachments: View {
         if !receipts.isEmpty {
             DisclosureGroup(isExpanded: $expanded) {
                 ForEach(receipts) { link in
-                    ReceiptRow(link: link, draft: $draft, reader: reader) { inspecting = link }
+                    ReceiptRow(link: link, reader: reader) { inspecting = link }
                 }
             } label: {
                 DetailLabel(
@@ -44,9 +42,9 @@ struct Attachments: View {
             }
         }
         if receipts.isEmpty || expanded {
-            PhotoSourceMenu(loading: $loading, camera: {
+            PhotoSourceMenu(loading: $loading, importFinished: reader.finishImport, camera: {
                 expanded = true
-                capture = .receipt
+                reader.session = ScanSession(role: .receipt)
             }, imported: attach) {
                 Button("Choose from Files", systemImage: "doc.badge.plus") { importing = true }
             } label: {
@@ -74,10 +72,10 @@ struct Attachments: View {
                     let data = try Data(contentsOf: url)
                     let original = try Original(data, allowPDF: true)
                     try attach(original)
+                    reader.finishImport()
                 } catch { self.error = error.localizedDescription }
             }
             .problem($error)
-            .problem(Binding(get: { reader.error }, set: { reader.error = $0 }))
         }
     }
 
@@ -85,7 +83,7 @@ struct Attachments: View {
         guard let room = item.room else { throw InventoryError("Room unavailable.") }
         let link = try storage.save(original, room: room, role: .receipt, item: item)
         expanded = true
-        reader.read(link, storage: storage, draft: $draft)
+        reader.importScan(link, storage: storage)
     }
 }
 
@@ -93,28 +91,17 @@ struct SerialNumberField: View {
     @Environment(Storage.self) private var storage
     let item: Belonging
     @Binding var draft: ItemDraft
-    @State private var camera = false
-    @State private var libraryLoading = false
+    let reader: ScanReader
+    @Binding var inspecting: Assignment?
+    @Binding var loading: Bool
     @State private var choosing = false
     @FocusState private var editing: Bool
-    @State private var scan: Scan?
-    @State private var result: ScanResult?
+    @State private var chosenPhoto: Assignment?
     @State private var error: String?
 
-    private struct ScanResult {
-        let id: UUID
-        let preview: Data
-        let text: String
-        let fields: ProductFieldsScan
-    }
-
-    private struct Scan: Identifiable {
-        let id = UUID()
-        let data: Data
-        var photo: Assignment?
-    }
-
     var body: some View {
+        let _ = storage.revision
+        let scans = item.serialScans
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 DetailIcon(symbol: "barcode", color: .purple)
@@ -128,12 +115,12 @@ struct SerialNumberField: View {
                 .contentShape(.rect)
                 .onTapGesture { editing = true }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                if scan != nil {
+                if scans.contains(where: { reader.pending.contains($0.id) }) {
                     ProgressView().accessibilityLabel("Reading product label")
                 } else {
                     PhotoSourceMenu(
-                        loading: $libraryLoading, limit: 1, camera: { camera = true },
-                        imported: { scan = Scan(data: $0.data) }
+                        loading: $loading, limit: 1, importFinished: reader.finishImport,
+                        camera: { reader.session = ScanSession(role: .serial) }, imported: attach
                     ) {
                         if let first = item.photos.first {
                             Button("From Item Photos", systemImage: "photo.stack") {
@@ -157,88 +144,67 @@ struct SerialNumberField: View {
                     }
                 }
             }
-            if let result, scan == nil {
-                Divider()
-                HStack {
-                    ScanThumbnail(id: result.id, data: { result.preview })
-                    Text("Label scan").font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Button("Dismiss scan", systemImage: "xmark.circle.fill") { self.result = nil }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless)
-                        .foregroundStyle(.secondary).frame(width: 44, height: 44)
-                }
-                ProductSuggestions(fields: result.fields, text: result.text, draft: $draft)
-                    .id(result.id)
+            ForEach(scans) { link in
+                LabelScanRow(link: link, reader: reader) { inspecting = link }
             }
         }
-        .fullScreenCover(isPresented: $camera) {
-            if let room = item.room {
-                CaptureView(room: room, singlePhoto: { scan = Scan(data: $0.data) })
-            }
-        }
-        .sheet(isPresented: $choosing) {
-            SerialPhotoPicker(photos: item.photos, choosing: $choosing, select: read)
+        .sheet(isPresented: $choosing, onDismiss: {
+            if let chosenPhoto { read(chosenPhoto) }
+            chosenPhoto = nil
+        }) {
+            SerialPhotoPicker(photos: item.photos, choosing: $choosing) { chosenPhoto = $0 }
                 .presentationDetents([.medium, .large])
-        }
-        .task(id: scan?.id) {
-            guard let scan else { return }
-            result = nil
-            do {
-                let result = try await Recognition.read(scan.data, pdf: false, productLabel: true)
-                try Task.checkCancellation()
-                if let photo = scan.photo, photo.modelContext != nil, !photo.isDeleted {
-                    try storage.write {
-                        if !result.isEmpty { photo.recognizedText = result }
-                        photo.recognitionError = result.isEmpty ? "No text found." : ""
-                    }
-                }
-                self.result = ScanResult(
-                    id: scan.id, preview: scan.data, text: result, fields: ProductFieldsScan(result))
-            } catch {
-                if Task.isCancelled { return }
-                self.error = error.localizedDescription
-            }
-            self.scan = nil
         }
         .problem($error)
     }
 
+    private func attach(_ original: Original) throws {
+        guard let room = item.room else { throw InventoryError("Room unavailable.") }
+        reader.importScan(try storage.save(original, room: room, role: .serial, item: item), storage: storage)
+    }
+
     private func read(_ photo: Assignment) {
-        guard let data = photo.asset?.originalData else {
-            error = "Original photo unavailable."
-            return
-        }
-        scan = Scan(data: data, photo: photo)
+        do {
+            reader.importScan(try storage.serialScan(of: photo, for: item), storage: storage)
+            reader.finishImport()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
-private struct ProductSuggestions: View {
-    let fields: ProductFieldsScan
-    let text: String
-    @Binding var draft: ItemDraft
+private struct LabelScanRow: View {
+    let link: Assignment
+    let reader: ScanReader
+    let open: () -> Void
+    @State private var showingText = false
 
     var body: some View {
-        if let serial = fields.serial {
-            ScanTextSuggestion(
-                action: "Set serial number", undoLabel: "Undo serial number change",
-                suggestion: serial, current: $draft.serial)
-        } else {
-            Text(text.isEmpty ? "No text found. Try a closer photo." : "No clear serial number found.")
-                .foregroundStyle(.secondary).font(.subheadline)
+        HStack(spacing: 10) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    ScanThumbnail(link: link)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Label scan").font(.subheadline.weight(.semibold))
+                        if let captured = link.asset?.captured {
+                            Text(captured, format: .dateTime.month().day().year().hour().minute())
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Label Scan")
+            if !reader.pending.contains(link.id) {
+                Menu("Label Scan Options", systemImage: "ellipsis.circle") {
+                    ScanActions(link: link, reader: reader, showingText: $showingText)
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .frame(minWidth: 44, minHeight: 44)
+            }
         }
-        if let brand = fields.brand {
-            ScanTextSuggestion(
-                action: "Set brand", undoLabel: "Undo brand change", suggestion: brand, current: $draft.brand)
-        }
-        if let model = fields.model {
-            ScanTextSuggestion(
-                action: "Set model", undoLabel: "Undo model change", suggestion: model, current: $draft.model)
-        }
-        if !text.isEmpty {
-            DisclosureGroup("Extracted text") {
-                Text(text).font(.footnote).textSelection(.enabled)
-            }.font(.subheadline)
-        }
+        .sheet(isPresented: $showingText) { ExtractedText(text: link.recognizedText) }
     }
 }
 
@@ -272,77 +238,29 @@ private struct SerialPhotoPicker: View {
     }
 }
 
-struct ReceiptPreview: View {
-    @Environment(Storage.self) private var storage
-    @Environment(\.dismiss) private var dismiss
-    let link: Assignment
-    @State private var exporting = false
-    @State private var error: String?
-    @State private var fields = ReceiptFields("")
-
-    var body: some View {
-        VStack {
-            if let asset = link.asset, let data = asset.originalData {
-                let title = fields.title(customName: link.receiptName, pdf: asset.type == "com.adobe.pdf")
-                if asset.type == "com.adobe.pdf", let pdf = PDFDocument(data: data) {
-                    NavigationStack {
-                        PDFPreview(document: pdf).navigationTitle(title)
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    DeleteMediaMenu(name: "Receipt", action: remove)
-                                }
-                                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
-                            }
-                    }
-                } else {
-                    Inspector(asset: asset, title: title, deleteName: "Receipt", onDelete: remove)
-                }
-                let type = UTType(asset.type) ?? .data
-                Button("Save Original", systemImage: "square.and.arrow.down") { exporting = true }
-                    .fileExporter(
-                        isPresented: $exporting, document: OriginalFile(data: data), contentType: type,
-                        defaultFilename: link.receiptName ?? "Receipt-\(link.sequence + 1)"
-                    ) { result in
-                        if case .failure(let problem) = result { error = problem.localizedDescription }
-                    }.problem($error)
-            } else {
-                ContentUnavailableView("Original unavailable", systemImage: "doc")
-            }
-        }
-        .onChange(of: link.recognizedText, initial: true) { fields = ReceiptFields(link.recognizedText) }
-    }
-
-    private func remove() throws {
-        try storage.remove([link])
-        dismiss()
-    }
-}
-
-private struct OriginalFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.data]
-    let data: Data
-    init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws {
-        guard let bytes = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        data = bytes
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-}
-
 /// Process a batch serially, independently of which form rows are visible.
-@MainActor @Observable final class ReceiptReader {
+@MainActor @Observable final class ScanReader {
     var pending = Set<UUID>()
     var error: String?
     private var tail: Task<Void, Never>?
+    var session: ScanSession?
+    private var imports: [Assignment] = []
+
+    func importScan(_ link: Assignment, storage: Storage) {
+        imports.append(link)
+        read(link, storage: storage)
+    }
+
+    // PhotoSourceMenu streams originals one at a time. Review once the picker finishes.
+    func finishImport() {
+        guard let first = imports.first else { return }
+        session = ScanSession(role: first.role, scans: imports)
+        imports.removeAll()
+    }
 
     func finish() async { await tail?.value }
 
-    func read(_ link: Assignment, storage: Storage, draft: Binding<ItemDraft>) {
+    func read(_ link: Assignment, storage: Storage, orientationOnly: Bool = false) {
         let id = link.id
         guard pending.insert(id).inserted else { return }
         let previous = tail
@@ -354,26 +272,23 @@ private struct OriginalFile: FileDocument {
                 error = "Original missing."
                 return
             }
-            var result = ""
+            var reading: ScanReading?
             var failure = ""
             do {
-                result = try await Recognition.read(data, pdf: asset.type == "com.adobe.pdf")
-                if result.isEmpty { failure = "No text found. Try a clearer image." }
+                reading = try await Recognition.scan(
+                    data, pdf: asset.type == "com.adobe.pdf", productLabel: link.role == .serial)
+                if reading?.text.isEmpty == true { failure = "No text found. Try a clearer image." }
             } catch { failure = error.localizedDescription }
             guard link.modelContext != nil, !link.isDeleted else { return }
+            let result = reading?.text ?? ""
             do {
                 try storage.write {
+                    if link.scanQuarterTurns == nil, let reading {
+                        link.scanQuarterTurns = reading.rotation.rawValue
+                    }
+                    guard !orientationOnly else { return }
                     if !result.isEmpty { link.recognizedText = result }
                     link.recognitionError = failure
-                }
-                if link.role == .receipt && !result.isEmpty {
-                    let fields = ReceiptFields(result)
-                    if let store = fields.store, draft.wrappedValue.store.trimmed.isEmpty {
-                        draft.wrappedValue.store = store
-                    }
-                    if let date = fields.date, draft.wrappedValue.purchased.isEmpty {
-                        draft.wrappedValue.purchased = date
-                    }
                 }
             } catch { self.error = error.localizedDescription }
         }

@@ -185,11 +185,12 @@ struct RoomPhotos: View {
 struct PhotoPage: View {
     let asset: MediaAsset?
     let selected: Bool
+    var rotation: ScanRotation = .upright
     @State private var scale: CGFloat = 1
 
     var body: some View {
         if let asset {
-            ZoomablePhoto(asset: asset, scale: $scale)
+            ZoomablePhoto(asset: asset, scale: $scale, rotation: rotation)
                 .onChange(of: selected) { scale = 1 }
         } else {
             ContentUnavailableView("Original unavailable", systemImage: "photo.badge.exclamationmark")

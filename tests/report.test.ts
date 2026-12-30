@@ -29,7 +29,12 @@ const property: Property = {
 function inventory() {
   const data = emptyInventory();
   data.properties = [property];
-  data.organizer = { name: 'Sample organizer', business: 'Organized homes', email: '', phone: '' };
+  data.organizer = {
+    name: 'Sample organizer',
+    business: 'Organized homes',
+    email: 'organizer@example.com',
+    phone: '(503) 555-0123',
+  };
   data.rooms = [newRoom(property.id, 'Living Room', [])];
   return data;
 }
@@ -157,6 +162,9 @@ describe('claim-ready report', () => {
     const { doc, pages, positions, imageCounts } = await inspect(blob);
     expect(pages).toHaveLength(16);
     expect(pages[0]).toContain('HOMEOWNER');
+    expect(pages[0]).toContain('owner@example.com');
+    expect(pages[0]).toContain('Organized homes (503) 555-0123 organizer@example.com');
+    expect(doc.getAuthor()).toBe('Sample organizer, Organized homes');
     expect(pages[0]).toContain('PROPERTY ADDRESS');
     expect(pages[0]).toContain('11-18-2026 – 11-25-2026');
     expect(pages[0]).toMatch(/Generated \d{2}-\d{2}-\d{4}/);
@@ -233,6 +241,20 @@ describe('claim-ready report', () => {
     ).toBeGreaterThanOrEqual(2);
   }, 30000);
 
+  it.each([
+    ['(503) 555-0123', '  '],
+    [' ', 'organizer@example.com'],
+    ['', ''],
+  ])('omits blank organizer contact lines for phone "%s" and email "%s"', async (phone, email) => {
+    const data = inventory();
+    data.organizer.phone = phone;
+    data.organizer.email = email;
+    const { pages } = await inspect(await generateReport(data, property, options));
+    expect(pages[0].includes('(503) 555-0123')).toBe(Boolean(phone.trim()));
+    expect(pages[0].includes('organizer@example.com')).toBe(Boolean(email.trim()));
+    expect(pages[0]).not.toContain('—');
+  });
+
   it('flows room tables, keeps all long notes, and handles excluded photos and receipts', async () => {
     const data = inventory();
     for (let i = 0; i < 17; i++) item(data, `Item ${i + 1}`, [], []);
@@ -246,6 +268,8 @@ describe('claim-ready report', () => {
         receipts: false,
       }),
     );
+    expect(pages[0]).not.toContain('(503) 555-0123');
+    expect(pages[0]).not.toContain('organizer@example.com');
     expect(pages[1]).toContain('Item 1');
     expect(pages[2]).toContain('Item 17');
     expect(pages[2]).toContain('Photo Item Qty Purchased Price Receipt');
