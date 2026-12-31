@@ -50,6 +50,21 @@ struct CasaCentralApp: App {
                 }
             #endif
             storage = opened
+            if !testing { Task { await opened.pruneThumbnails() } }
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+extension Storage {
+    // Clean up earlier installs and deletes interrupted by termination. Snapshot
+    // the cache first so a newly captured photo cannot be mistaken for an orphan.
+    func pruneThumbnails() async {
+        let cached = await ThumbnailCache.shared.cachedIDs()
+        guard !cached.isEmpty else { return }
+        var request = FetchDescriptor<MediaAsset>()
+        request.propertiesToFetch = [\.id]
+        guard let assets = try? context.fetch(request) else { return }
+        let live = assets.lazy.filter { !$0.originalMissing }.map(\.id)
+        await ThumbnailCache.shared.remove(Array(cached.subtracting(live)))
     }
 }

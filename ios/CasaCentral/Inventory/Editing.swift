@@ -1,6 +1,100 @@
 import Foundation
 import SwiftData
 
+// Compare at commit time on the shared main context. Unedited fields follow the
+// latest save. A concurrent edit to the same field must be resolved explicitly.
+private func merge<Draft>(
+    _ draft: Draft, since baseline: Draft, current: Draft,
+    fields: [WritableKeyPath<Draft, String>], canonical: Draft? = nil
+) throws -> Draft {
+    var result = draft
+    for key in fields {
+        let latest = current[keyPath: key]
+        guard latest != (canonical ?? baseline)[keyPath: key] else { continue }
+        if draft[keyPath: key] == baseline[keyPath: key] {
+            result[keyPath: key] = latest
+        } else if draft[keyPath: key] != latest {
+            throw InventoryError("This field changed in another window. Reopen the editor to see the latest changes.")
+        }
+    }
+    return result
+}
+
+struct PropertyDraft {
+    var name = ""
+    var start = ""
+    var end = ""
+    var address = ""
+    var client = ""
+    var email = ""
+    var phone = ""
+    private(set) var exteriorIDs: [UUID] = []
+
+    init(_ home: Home? = nil) {
+        guard let home else { return }
+        name = home.name
+        start = home.start
+        end = home.end
+        address = home.address
+        client = home.client
+        email = home.email
+        phone = home.phone
+        exteriorIDs = home.exteriors.map(\.id)
+    }
+}
+
+extension Storage {
+    @discardableResult
+    func saveProperty(_ draft: PropertyDraft, photos: [ExteriorPhoto], to home: Home?, since baseline: PropertyDraft)
+        throws -> Home
+    {
+        if let home, home.modelContext != context || home.isDeleted {
+            throw InventoryError("This property was deleted in another window.")
+        }
+        let current = PropertyDraft(home)
+        let fields = try merge(draft, since: baseline, current: current,
+                               fields: [\.name, \.start, \.end, \.address, \.client, \.email, \.phone])
+        guard !fields.name.trimmed.isEmpty else { throw InventoryError("Enter a property name.") }
+        if !fields.start.isEmpty && !fields.end.isEmpty && fields.start > fields.end {
+            throw InventoryError("End date must be on or after the start date.")
+        }
+        let changedPhotos = photos.map(\.id) != baseline.exteriorIDs
+        if changedPhotos && current.exteriorIDs != baseline.exteriorIDs {
+            throw InventoryError("Exterior photos changed in another window. Reopen the property before editing photos.")
+        }
+        return try write {
+            let property = home ?? Home(fields.name.trimmed)
+            if home == nil { context.insert(property) }
+            if changedPhotos { setExteriors(photos, on: property) }
+            property.start = fields.start
+            property.end = fields.end
+            property.name = fields.name.trimmed
+            property.address = fields.address.trimmed
+            property.client = fields.client
+            property.email = fields.email
+            property.phone = fields.phone
+            return property
+        }
+    }
+
+    func saveItem(_ draft: ItemDraft, to item: Belonging, since baseline: ItemDraft) throws -> ItemDraft {
+        guard item.modelContext == context, !item.isDeleted, item.room != nil else {
+            throw InventoryError("This item is no longer available.")
+        }
+        // Preserve the exact text being typed, including trailing spaces and decimal separators.
+        var canonical = baseline
+        canonical.name = baseline.name.trimmed
+        canonical.quantity = Int(baseline.quantity).map(String.init) ?? baseline.quantity
+        canonical.price = try ItemDraft.cents(baseline.price).map { (Decimal($0) / 100).description } ?? ""
+        let merged = try merge(
+            draft, since: baseline, current: ItemDraft(item),
+            fields: [\.name, \.category, \.brand, \.model, \.serial, \.quantity, \.price, \.purchased,
+                     \.store, \.condition, \.notes], canonical: canonical)
+        try write { try merged.apply(to: item) }
+        return merged
+    }
+}
+
 struct ItemDraft: Equatable {
     var name: String
     var category: String
@@ -28,8 +122,12 @@ struct ItemDraft: Equatable {
         notes = item.notes
     }
 
-    static func cents(_ input: String, quantity: Int = 1) throws -> Int? {
-        let text = input.trimmed
+    static func cents(_ input: String, quantity: Int = 1, locale: Locale = .current) throws -> Int? {
+        // Keep the canonical dot for stored values and OCR. Never treat grouping as a decimal.
+        var text = input.trimmed
+        if let separator = locale.decimalSeparator, separator != "." {
+            text = text.replacingOccurrences(of: separator, with: ".")
+        }
         guard !text.isEmpty else { return nil }
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
         let fraction = parts.count == 2 ? String(parts[1]) : ""

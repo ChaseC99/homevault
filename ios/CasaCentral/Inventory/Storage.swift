@@ -41,6 +41,38 @@ struct Original: Sendable {
         type = uti as String
     }
 
+    static func importReceipt(from url: URL) async throws -> Original {
+        try Task.checkCancellation()
+        let read = Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            try Task.checkCancellation()
+            // Coordinate with Files providers so cloud-backed selections can be
+            // materialized before reading. Keep the security scope through validation.
+            var coordinationError: NSError?
+            var result: Result<Original, Error>?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) {
+                localURL in
+                result = Result {
+                    try Task.checkCancellation()
+                    let data = try Data(contentsOf: localURL)
+                    try Task.checkCancellation()
+                    return try Original(data, allowPDF: true)
+                }
+            }
+            if let coordinationError { throw coordinationError }
+            guard let result else { throw InventoryError("Unable to open this receipt.") }
+            return try result.get()
+        }
+        return try await withTaskCancellationHandler {
+            let original = try await read.value
+            try Task.checkCancellation()
+            return original
+        } onCancel: {
+            read.cancel()
+        }
+    }
+
     static func thumbnail(_ data: Data, size: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
@@ -57,6 +89,9 @@ struct Original: Sendable {
 @MainActor @Observable final class Storage {
     let container: ModelContainer
     let context: ModelContext
+    // Keep the few matching models registered so their transient flags survive refaulting.
+    private let unavailableOriginals: [MediaAsset]
+    @ObservationIgnored private(set) var thumbnailCleanup: Task<Void, Never>?
     private(set) var revision = 0
     #if DEBUG
         var failNextSave = false
@@ -66,10 +101,14 @@ struct Original: Sendable {
         self.container = container
         context = container.mainContext
         context.autosaveEnabled = false
+        // Let the store check for nulls without loading full-resolution photos into the UI.
+        unavailableOriginals = try context.fetch(FetchDescriptor<MediaAsset>(
+            predicate: #Predicate { $0.originalData == nil }))
+        for asset in unavailableOriginals { asset.originalMissing = true }
         _ = try context.fetchCount(FetchDescriptor<Home>())
     }
 
-    @discardableResult func write<T>(_ change: () throws -> T) throws -> T {
+    @discardableResult func write<T>(retiring: [UUID] = [], _ change: () throws -> T) throws -> T {
         do {
             let result = try change()
             #if DEBUG
@@ -78,7 +117,11 @@ struct Original: Sendable {
                     throw InventoryError("Test write failed.")
                 }
             #endif
+            let retired = retiring + context.deletedModelsArray.compactMap { ($0 as? MediaAsset)?.id }
             try context.save()
+            if !retired.isEmpty {
+                thumbnailCleanup = Task { await ThumbnailCache.shared.remove(retired) }
+            }
             revision += 1
             return result
         } catch {
@@ -156,8 +199,8 @@ struct Original: Sendable {
     @discardableResult func save(_ original: Original, room: Room, role: Role, item: Belonging? = nil) throws
         -> Assignment
     {
-        guard let home = room.home, room.modelContext != nil, !room.isDeleted,
-            item == nil || item?.room?.id == room.id,
+        guard room.modelContext == context, !room.isDeleted, let home = room.home,
+            item == nil || (item?.modelContext == context && item?.isDeleted == false && item?.room == room),
             (role != .receipt && role != .serial) || item != nil, role != .overview || item == nil,
             original.type != "com.adobe.pdf" || role == .receipt
         else { throw InventoryError("Choose a valid room and item for this attachment.") }

@@ -6,48 +6,45 @@ struct PropertyForm: View {
     @Environment(\.dismiss) private var dismiss
     var home: Home?
     var saved: (UUID) -> Void
-    @State private var name = ""
-    @State private var start = ""
-    @State private var end = ""
+    @State private var draft = PropertyDraft()
+    @State private var baseline = PropertyDraft()
     @State private var loaded = false
     @State private var photos: [ExteriorPhoto] = []
     @State private var coverID: UUID?
     @State private var loading = false
     @State private var deleting = false
-    @State private var address = ""
-    @State private var client = ""
-    @State private var email = ""
-    @State private var phone = ""
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    NamedField("Property name", text: $name, prompt: "Enter a property name")
-                    AddressField(address: $address)
+                    NamedField("Property name", text: $draft.name, prompt: "Enter a property name")
+                    AddressField(address: $draft.address)
+                } footer: {
+                    Text("Apple Maps receives address searches as you type and when Overview looks up a saved address.")
                 }
                 Section("Exterior photos") {
                     ExteriorEditor(photos: $photos, coverID: $coverID, loading: $loading)
                 }
                 Section("Walkthrough") {
-                    CalendarField(label: "Start date", value: $start)
-                    CalendarField(label: "End date", value: $end)
+                    CalendarField(label: "Start date", value: $draft.start)
+                    CalendarField(label: "End date", value: $draft.end)
                 }
                 Section("Client · Optional") {
-                    NamedField("Client name", text: $client)
-                    NamedField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(
+                    NamedField("Client name", text: $draft.client)
+                    NamedField("Email", text: $draft.email).textInputAutocapitalization(.never).keyboardType(
                         .emailAddress)
-                    PhoneField(number: $phone)
+                    PhoneField(number: $draft.phone)
                 }
                 if let home {
                     Button("Delete Property", role: .destructive) { deleting = true }
                         .modifier(
                             DeleteConfirmation(
-                                name: home.name, showing: $deleting,
+                                name: baseline.name, showing: $deleting,
                                 contents: "All rooms, items, photos and receipts will be deleted. This cannot be undone."
                             ) {
-                                try storage.write { storage.context.delete(home) }
+                                try storage.remove(home)
                                 dismiss()
                             })
                 }
@@ -55,23 +52,16 @@ struct PropertyForm: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                if let home {
-                    photos = home.exteriors.map(ExteriorPhoto.saved)
-                    start = home.start
-                    end = home.end
-                    name = home.name
-                    address = home.address
-                    client = home.client
-                    email = home.email
-                    phone = home.phone
-                }
+                baseline = PropertyDraft(home)
+                draft = baseline
+                photos = home?.exteriors.map(ExteriorPhoto.saved) ?? []
             }
             .navigationTitle(home == nil ? "New Property" : "Edit Property")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(loading || name.trimmed.isEmpty)
+                    Button("Save", action: save).disabled(loading || draft.name.trimmed.isEmpty)
                 }
             }
             .problem($error)
@@ -80,25 +70,11 @@ struct PropertyForm: View {
 
     private func save() {
         do {
-            let property = home ?? Home(name.trimmed)
-            try storage.write {
-                if home == nil { storage.context.insert(property) }
-                if !start.isEmpty && !end.isEmpty && start > end {
-                    throw InventoryError("End date must be on or after the start date.")
-                }
-                var ordered = photos
-                if let index = ordered.firstIndex(where: { $0.id == coverID }) {
-                    ordered.move(fromOffsets: [index], toOffset: 0)
-                }
-                storage.setExteriors(ordered, on: property)
-                property.start = start
-                property.end = end
-                property.name = name.trimmed
-                property.address = address.trimmed
-                property.client = client
-                property.email = email
-                property.phone = phone
+            var ordered = photos
+            if let index = ordered.firstIndex(where: { $0.id == coverID }) {
+                ordered.move(fromOffsets: [index], toOffset: 0)
             }
+            let property = try storage.saveProperty(draft, photos: ordered, to: home, since: baseline)
             saved(property.id)
             dismiss()
         } catch { self.error = error.localizedDescription }
@@ -425,7 +401,11 @@ private struct PropertySummary: View {
                 Text(home.total.usd).font(.title.bold()).monospacedDigit()
                 Text("^[\(items.count) item](inflect: true) · \(home.pending) to sort")
                 .font(.subheadline).foregroundStyle(.secondary)
-                if home.ready {
+                if home.missingReportMedia {
+                    Label("Some originals are missing. Replace them or exclude them from the PDF.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if home.ready {
                     Label("Report ready", systemImage: "checkmark.circle.fill").foregroundStyle(.tint)
                 }
             }.padding(.vertical, 4)

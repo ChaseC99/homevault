@@ -47,7 +47,7 @@ extension ReportWriter {
         y = 86
         if options.cover {
             if let cover = home.cover {
-                slot([Evidence(cover)], top: y, height: 190, captions: false)
+                slot([Evidence(cover, owner: "\(home.name) cover")], top: y, height: 190, captions: false)
                 y += 206
             } else if home.coverID != nil {
                 throw InventoryError("The property cover is missing.")
@@ -84,9 +84,6 @@ extension ReportWriter {
                 y = bottom + 20
                 if columns.contains(where: { !$0.isEmpty }) { page(footer) }
             } while columns.contains(where: { !$0.isEmpty })
-        } else {
-            text(home.address, 48, y, 516, 10, dim: true)
-            y += 25
         }
         let items = home.items
         let pending = home.pending
@@ -236,7 +233,7 @@ extension ReportWriter {
                 header()
             }
             if options.photos, let photo = item.cover {
-                slot([Evidence(photo)], top: y + 5, width: 32, height: 32, captions: false)
+                slot([Evidence(photo, owner: "\(room.name) · \(item.title)")], top: y + 5, width: 32, height: 32, captions: false)
             } else if options.photos {
                 text("—", 58, y + 12, 28, 10, dim: true)
             }
@@ -271,9 +268,9 @@ extension ReportWriter {
             }
             y += 49
         }
-        var photos = options.photos ? try await Evidence.expand(item.photos, label: "Photo", owner: item.title) : []
+        var photos = options.photos ? try await Evidence.expand(item.photos, label: "Photo", owner: "\(room.name) · \(item.title)") : []
         var receipts = options.receipts
-            ? try await Evidence.expand(item.receipts, label: "Receipt", owner: item.title, rotations: rotations)
+            ? try await Evidence.expand(item.receipts, label: "Receipt", owner: "\(room.name) · \(item.title)", rotations: rotations)
             : []
         var first = [Evidence]()
         if !photos.isEmpty {

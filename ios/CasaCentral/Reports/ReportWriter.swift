@@ -75,6 +75,7 @@ struct ReportPage {
 
 struct Evidence {
     let asset: MediaAsset
+    let owner: String
     let page: Int?
     let ratio: CGFloat
     let receipt: Bool
@@ -83,10 +84,11 @@ struct Evidence {
     var portrait: Bool { receipt || ratio < 1 }
 
     init(
-        _ asset: MediaAsset, receipt: Bool = false, page: Int? = nil, size: CGSize? = nil,
+        _ asset: MediaAsset, owner: String, receipt: Bool = false, page: Int? = nil, size: CGSize? = nil,
         rotation: ScanRotation = .upright
     ) {
         self.asset = asset
+        self.owner = owner
         self.page = page
         self.receipt = receipt
         self.rotation = rotation
@@ -117,16 +119,16 @@ struct Evidence {
                     }
                     var size = page.bounds(for: .mediaBox).size
                     if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
-                    media.append(Evidence(asset, receipt: true, page: index, size: size))
+                    media.append(Evidence(asset, owner: owner, receipt: true, page: index, size: size))
                 }
             } else if link.role == .receipt {
                 var rotation = link.previewRotation
                 if link.scanQuarterTurns == nil, let rotations, let bytes = asset.originalData {
                     rotation = try await rotations.rotation(for: asset.id, data: bytes)
                 }
-                media.append(Evidence(asset, receipt: true, rotation: rotation))
+                media.append(Evidence(asset, owner: owner, receipt: true, rotation: rotation))
             } else {
-                media.append(Evidence(asset))
+                media.append(Evidence(asset, owner: owner))
             }
         }
         for index in media.indices { media[index].caption = "\(label) \(index + 1) of \(media.count)" }
@@ -145,7 +147,7 @@ private final class MediaDrawing {
         if let index = evidence.page {
             guard let data = asset.originalData, let document = PDFDocument(data: data),
                 let page = document.page(at: index)
-            else { throw InventoryError("Replace the unreadable receipt or exclude receipts.") }
+            else { throw InventoryError("Replace the unreadable receipt for \(evidence.owner) or exclude receipts.") }
             context.saveGState()
             defer { context.restoreGState() }
             context.clip(to: rect)
@@ -167,7 +169,7 @@ private final class MediaDrawing {
         } else {
             guard let bytes = asset.originalData, let original = UIImage(data: bytes) else {
                 throw InventoryError(
-                    "Original missing for \(evidence.caption). Check the inventory before exporting.")
+                    "Original missing for \(evidence.owner). Check the inventory before exporting.")
             }
             if asset.type == "public.jpeg", let source = CGDataProvider(data: bytes as CFData),
                 let cg = CGImage(
@@ -228,7 +230,7 @@ final class ReportWriter {
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [
             kCGPDFContextTitle as String: "\(home.name) — Personal property inventory",
-            kCGPDFContextAuthor as String: author.isEmpty ? "Casa Central" : author,
+            kCGPDFContextAuthor as String: options.cover && !author.isEmpty ? author : "Casa Central",
         ]
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792), format: format)
         var failure: Error?

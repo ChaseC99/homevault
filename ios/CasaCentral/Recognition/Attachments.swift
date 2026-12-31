@@ -21,6 +21,7 @@ struct Attachments: View {
     let item: Belonging
     let reader: ScanReader
     @State private var importing = false
+    @State private var importURL: URL?
     @State private var choosing = false
     @State private var chosenReceipt: Assignment?
     @State private var expanded = false
@@ -79,22 +80,38 @@ struct Attachments: View {
                 ExistingReceiptPicker(item: item) { chosenReceipt = $0 }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
+                switch result {
+                case .success(let url):
+                    loading = true
+                    importURL = url
+                case .failure(let error):
+                    self.error = error.localizedDescription
+                }
+            }
+            .task(id: importURL) {
+                guard let importURL else { return }
+                defer {
+                    self.importURL = nil
+                    loading = false
+                }
                 do {
-                    let url = try result.get()
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    let data = try Data(contentsOf: url)
-                    let original = try Original(data, allowPDF: true)
+                    let original = try await Original.importReceipt(from: importURL)
+                    try Task.checkCancellation()
                     try attach(original)
                     reader.finishImport()
+                } catch is CancellationError {
+                    return
                 } catch { self.error = error.localizedDescription }
+            }
+            .overlay {
+                if importURL != nil { ProgressView("Reading receipt…").padding().background(.regularMaterial) }
             }
             .problem($error)
         }
     }
 
     private func attach(_ original: Original) throws {
-        guard let room = item.room else { throw InventoryError("Room unavailable.") }
+        guard item.modelContext == storage.context, !item.isDeleted, let room = item.room else { throw InventoryError("Room unavailable.") }
         let link = try storage.save(original, room: room, role: .receipt, item: item)
         expanded = true
         reader.importScan(link, storage: storage)

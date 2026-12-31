@@ -2,6 +2,15 @@ import SwiftData
 import SwiftUI
 
 extension Storage {
+    func remove(_ home: Home) throws {
+        guard home.modelContext == context, !home.isDeleted else {
+            throw InventoryError("This property is no longer available.")
+        }
+        // SwiftData may only expand cascade deletes during save.
+        let ids = (home.assets ?? []).map(\.id)
+        try write(retiring: ids) { context.delete(home) }
+    }
+
     func remove(_ room: Room) throws {
         try remove(room.assignments ?? []) { context.delete(room) }
     }
@@ -22,7 +31,6 @@ extension Storage {
     func remove(_ links: [Assignment], then finish: () -> Void = {}) throws {
         let removing = Set(links.map(\.id))
         let candidates = Dictionary(grouping: links.compactMap(\.asset), by: \.id).values.compactMap(\.first)
-        var retired = [UUID]()
         try write {
             for link in links {
                 if link.role == .overview, link.room?.coverID == link.asset?.id { link.room?.coverID = nil }
@@ -31,13 +39,11 @@ extension Storage {
             }
             for asset in candidates where asset.home?.coverID != asset.id && asset.exteriorPosition == nil {
                 if (asset.links ?? []).allSatisfy({ removing.contains($0.id) }) {
-                    retired.append(asset.id)
                     context.delete(asset)
                 }
             }
             finish()
         }
-        for id in retired { Task { await ThumbnailCache.shared.remove(id) } }
     }
 }
 

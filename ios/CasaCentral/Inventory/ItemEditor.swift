@@ -223,10 +223,9 @@ struct ItemEditor: View {
             return true
         }
         do {
-            try storage.write {
-                try draft.apply(to: item)
-            }
-            saved = draft
+            let merged = try storage.saveItem(draft, to: item, since: saved)
+            saved = merged
+            if draft != merged { draft = merged }
             message = nil
             return true
         } catch {

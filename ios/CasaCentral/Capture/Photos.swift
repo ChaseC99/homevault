@@ -16,8 +16,15 @@ actor ThumbnailCache {
         return image
     }
 
-    func remove(_ id: UUID) {
-        try? FileManager.default.removeItem(at: folder.appending(path: "\(id)-480.jpg"))
+    func cachedIDs() -> Set<UUID> {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(files.compactMap { UUID(uuidString: String($0.prefix(36))) })
+    }
+
+    func remove(_ ids: [UUID]) {
+        for id in ids {
+            try? FileManager.default.removeItem(at: folder.appending(path: "\(id)-480.jpg"))
+        }
     }
 }
 
@@ -43,10 +50,17 @@ struct Thumbnail: View {
             .accessibilityHidden(true)
             .task(id: asset?.id) {
                 image = nil
-                guard let asset, asset.type != "com.adobe.pdf" else { return }
-                var result = await ThumbnailCache.shared.image(id: asset.id)
-                if result == nil && !Task.isCancelled {
-                    result = await ThumbnailCache.shared.image(id: asset.id, data: asset.originalData)
+                guard let asset, asset.modelContext != nil, !asset.isDeleted, !asset.originalMissing,
+                      asset.type != "com.adobe.pdf" else { return }
+                let id = asset.id
+                var result = await ThumbnailCache.shared.image(id: id)
+                if result == nil && !Task.isCancelled && asset.modelContext != nil && !asset.isDeleted {
+                    result = await ThumbnailCache.shared.image(id: id, data: asset.originalData)
+                }
+                // A deletion can commit while an image is being decoded on the cache actor.
+                guard asset.modelContext != nil, !asset.isDeleted else {
+                    await ThumbnailCache.shared.remove([id])
+                    return
                 }
                 if !Task.isCancelled { image = result }
             }
@@ -192,7 +206,11 @@ struct RoomView: View {
                     path = [.item(addition.item)]
                 }
             case .item(let item):
-                ItemEditor(item: item, appended: $appended)
+                if item.modelContext != nil, !item.isDeleted, item.room == room {
+                    ItemEditor(item: item, appended: $appended)
+                } else {
+                    ContentUnavailableView("Item moved or deleted", systemImage: "tray")
+                }
             }
         }
         .onChange(of: path) {
@@ -236,6 +254,7 @@ struct PhotoStrip: View {
                     .buttonStyle(.plain)
                     .modifier(ItemPhotoDrag(item: item, link: link))
                     .accessibilityLabel(label(for: index))
+                    .accessibilityIdentifier("review.photo.\(index)", isEnabled: selectedID != nil && item != nil)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .id(link.id)
                 }

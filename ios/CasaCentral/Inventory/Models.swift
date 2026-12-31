@@ -44,7 +44,13 @@ enum InventorySchema: VersionedSchema {
     var items: [Belonging] { rooms.flatMap(\.items) }
     var total: Decimal { items.reduce(0) { $0 + $1.total } }
     var pending: Int { rooms.reduce(0) { $0 + $1.pending.count } }
-    var ready: Bool { !items.isEmpty && pending == 0 }
+    var ready: Bool { !items.isEmpty && pending == 0 && !missingReportMedia }
+    var missingReportMedia: Bool {
+        if coverID != nil && cover?.originalMissing != false { return true }
+        return rooms.contains { room in
+            room.assignments?.contains { $0.role != .serial && $0.originalMissing } == true
+        }
+    }
     var cover: MediaAsset? { assets?.first { $0.id == coverID } }
     var exteriors: [MediaAsset] {
         // Existing properties have only a cover ID, without a position.
@@ -122,7 +128,7 @@ enum InventorySchema: VersionedSchema {
     }
     var receipts: [Assignment] { (links ?? []).filter { $0.role == .receipt }.sorted(by: Assignment.earlier) }
     var serialScans: [Assignment] { (links ?? []).filter { $0.role == .serial }.sorted(by: Assignment.earlier) }
-    var hasReceipt: Bool { links?.contains { $0.role == .receipt } == true }
+    var hasReceipt: Bool { links?.contains { $0.role == .receipt && !$0.originalMissing } == true }
     var cover: MediaAsset? { photos.first { $0.asset?.id == coverID }?.asset ?? photos.first?.asset }
     var total: Decimal { Decimal(cents ?? 0) * Decimal(quantity) / 100 }
 }
@@ -151,6 +157,7 @@ enum Role: String, Sendable { case overview, item, receipt, serial }
         position = sequence
     }
 
+    var originalMissing: Bool { asset?.originalMissing != false }
     var role: Role { Role(rawValue: purpose) ?? .item }
     static func earlier(_ a: Assignment, _ b: Assignment) -> Bool { (a.sequence, a.id) < (b.sequence, b.id) }
 }
@@ -163,7 +170,10 @@ enum Role: String, Sendable { case overview, item, receipt, serial }
     var exteriorPosition: Int?
     var width = 0
     var height = 0
-    @Attribute(.externalStorage) var originalData: Data?
+    @Transient var originalMissing = false
+    @Attribute(.externalStorage) var originalData: Data? {
+        didSet { originalMissing = originalData == nil }
+    }
     @Relationship(inverse: \Assignment.asset) var links: [Assignment]?
 
     init(id: UUID, home: Home, type: String, width: Int, height: Int, data: Data) {

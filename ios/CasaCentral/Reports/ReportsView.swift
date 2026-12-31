@@ -190,11 +190,15 @@ private struct ReportControls: View {
                     Text("Items without a price appear in the report but don’t count toward the total.")
                 }
             }
-            Section("Include") {
+            Section {
                 Toggle("Cover details", isOn: $options.cover)
                 Toggle("Room overviews", isOn: $options.overviews)
                 Toggle("Item photos and Photos to Sort", isOn: $options.photos)
                 Toggle("Receipts", isOn: $options.receipts)
+            } header: {
+                Text("Include")
+            } footer: {
+                Text("The property name always appears. Turn off Cover details to omit the address, client and organizer, including the PDF author credit. Included photos may contain location and other metadata.")
             }.disabled(items.isEmpty)
         }
         .listSectionSpacing(.compact)

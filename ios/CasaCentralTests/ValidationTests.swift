@@ -65,6 +65,7 @@ extension CasaCentralTests {
         let third = try storage.save(Original(fixture("photo-3.jpg")), room: room, role: .item)
         let item = try storage.createItem(named: "Chair", photos: [third.id], in: room)
         home.client = "Sample Client"
+        home.address = "123 Sample Lane"
         item.quantity = 2
         item.cents = 38000
         item.notes = String(repeating: "Long notes fit above the footer. ", count: 90) + "LASTLINE"
@@ -78,12 +79,17 @@ extension CasaCentralTests {
         try storage.save(Original(modified, allowPDF: true), room: room, role: .receipt, item: item)
         for toggle in [\ReportOptions.cover, \.overviews, \.photos, \.receipts] {
             var options = ReportOptions(organizerPhone: "+44 20 7946 0123", organizerEmail: "contact@example.com")
+            options.organizer = "Taylor Test"
+            options.business = "Sample LLC"
             options[keyPath: toggle] = false
             let output = try await Export.generate(container: storage.container, homeID: home.id, options: options)
             defer { output.remove() }
             let doc = try #require(PDFDocument(url: output.url))
             let text = try #require(doc.string)
             #expect(text.contains("Sample Client") == options.cover)
+            #expect(text.contains("123 Sample Lane") == options.cover)
+            #expect(text.contains("Taylor Test") == options.cover)
+            #expect(text.contains("Sample LLC") == options.cover)
             #expect(text.contains("+44 20 7946 0123") == options.cover)
             #expect(text.contains("contact@example.com") == options.cover)
             #expect(text.contains("ROOM OVERVIEW") == options.overviews)
@@ -93,7 +99,8 @@ extension CasaCentralTests {
             #expect(text.contains("Receipt page 2 of 2") == options.receipts)
             #expect(text.contains("LASTLINE"))
             #expect(text.contains("$760.00"))
-            #expect(doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String == "Casa Central")
+            let author = doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String
+            #expect(author == (options.cover ? "Taylor Test, Sample LLC" : "Casa Central"))
         }
     }
 

@@ -837,14 +837,23 @@ final class CasaCentralUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Item name")
         tap("Add Photos")
         tap("Take Photo")
-        tap("Take photo")
-        tap("Take photo")
+        let shutter = app.buttons["Take photo"]
+        for count in 1...2 {
+            XCTAssertTrue(shutter.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            XCTAssertTrue(shutter.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+            shutter.tap()
+            XCTAssertTrue(app.staticTexts["\(count) saved"].waitForExistence(timeout: 6), app.debugDescription)
+        }
         tap("Done")
         tap("View photo 2")
         XCTAssertTrue(app.staticTexts["2 of 2"].waitForExistence(timeout: 5))
         captureScreen("Item photo review")
-        let source = app.buttons["View photo 2"].firstMatch
-        let target = app.buttons["View cover photo"].firstMatch
+        // The editor behind the full-screen review may still expose its own thumbnails.
+        let source = app.buttons["review.photo.1"]
+        let target = app.buttons["review.photo.0"]
+        XCTAssertTrue(source.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(target.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(source.isSelected)
         source.press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
         XCTAssertTrue(app.staticTexts["1 of 2"].waitForExistence(timeout: 5), app.debugDescription)
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4))

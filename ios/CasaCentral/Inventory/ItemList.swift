@@ -14,10 +14,10 @@ struct ItemFilter: Equatable {
             switch self {
             case .all: true
             case .name: item.name.trimmed.isEmpty
-            case .photo: item.photos.isEmpty
+            case .photo: item.photos.isEmpty || item.photos.contains(where: \.originalMissing)
             case .price: item.cents == nil
             case .date: item.purchased.trimmed.isEmpty
-            case .receipt: !item.hasReceipt
+            case .receipt: !item.hasReceipt || item.receipts.contains(where: \.originalMissing)
             case .serial: item.serial.trimmed.isEmpty
             }
         }

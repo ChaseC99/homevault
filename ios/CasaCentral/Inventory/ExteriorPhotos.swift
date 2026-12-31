@@ -2,19 +2,21 @@ import SwiftUI
 
 /// Keep edits local until the whole property form can be committed.
 enum ExteriorPhoto: Identifiable {
-    case saved(MediaAsset)
+    case stored(UUID, MediaAsset)
     case new(Original)
+
+    static func saved(_ asset: MediaAsset) -> Self { .stored(asset.id, asset) }
 
     var id: UUID {
         switch self {
-        case .saved(let asset): asset.id
+        case .stored(let id, _): id
         case .new(let original): original.id
         }
     }
 
     var data: Data? {
         switch self {
-        case .saved(let asset): asset.originalData
+        case .stored(_, let asset): asset.modelContext != nil && !asset.isDeleted ? asset.originalData : nil
         case .new(let original): original.data
         }
     }
@@ -30,7 +32,7 @@ extension Storage {
         for (index, photo) in photos.enumerated() {
             let asset: MediaAsset
             switch photo {
-            case .saved(let existing):
+            case .stored(_, let existing):
                 asset = existing
             case .new(let image):
                 asset = MediaAsset(
