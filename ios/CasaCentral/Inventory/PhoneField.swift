@@ -59,6 +59,11 @@ private struct PhoneInput: UIViewRepresentable {
         field.placeholder = String(localized: "Optional")
         field.accessibilityLabel = String(localized: "Phone")
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.addAction(UIAction { [weak field] _ in
+            DispatchQueue.main.async {
+                if let field, field.isFirstResponder { field.selectAll(nil) }
+            }
+        }, for: .editingDidBegin)
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
         return field
     }

@@ -472,11 +472,11 @@ enum Recognition {
         let observations = try await request.perform(on: data)
         let original = TextLayout.scan(observations, productLabel: true)
         let area = observations.reduce(CGRect.null) { $0.union($1.boundingBox.cgRect) }
-        guard observations.count >= 3, area.width * area.height < 0.6,
-            let input, max(input.extent.width, input.extent.height) > 1800
-        else { return original }
+        guard observations.count >= 3, area.width * area.height < 0.6, let input else { return original }
+        let sideways = original.rotation == .clockwise || original.rotation == .counterclockwise
+        guard sideways || max(input.extent.width, input.extent.height) > 1800 else { return original }
         let first = ProductFieldsScan(original.text)
-        guard first.brand != nil, first.serial == nil || first.model == nil else { return original }
+        guard first.brand != nil ? first.serial == nil || first.model == nil : sideways else { return original }
         let bounds = input.extent
         let region = area.insetBy(dx: -0.04, dy: -0.04)
             .applying(CGAffineTransform(scaleX: bounds.width, y: bounds.height))
@@ -485,7 +485,11 @@ enum Recognition {
         guard !region.isEmpty else { return original }
         var focused = request
         focused.minimumTextHeightFraction = 0.005
-        guard let cg = scaledLabel(input.cropped(to: region)),
+        var crop = input.cropped(to: region)
+        if sideways {
+            crop = crop.oriented(original.rotation == .clockwise ? .right : .left)
+        }
+        guard let cg = scaledLabel(crop),
             let retry = try? await focused.perform(on: cg)
         else {
             try Task.checkCancellation()
@@ -493,11 +497,19 @@ enum Recognition {
         }
         let candidate = TextLayout.scan(retry, productLabel: true)
         let second = ProductFieldsScan(candidate.text)
-        guard second.brand == first.brand, second.model != nil, second.serial != nil,
-            first.model == nil || first.model == second.model,
-            first.serial == nil || first.serial == second.serial
+        guard second.brand != nil, first.brand == nil || second.brand == first.brand,
+            second.model != nil, let serial = second.serial,
+            first.model == nil || first.model == second.model
         else { return original }
-        return candidate
+        if let prior = first.serial, prior != serial {
+            // Only accept a changed suffix when the upright pass also finds the
+            // brand and confirms the entire model and all preceding characters.
+            guard first.brand == nil, first.model != nil, second.brand == "GE",
+                serial.matches(#"^[A-Z]{2}\d{6}[A-Z]$"#), prior.last?.isNumber == true,
+                prior.dropLast() == serial.dropLast() else { return original }
+        }
+        let rotation = sideways ? original.rotation : candidate.rotation
+        return ScanReading(text: candidate.text, rotation: rotation)
     }
 
     static func read(_ data: Data, pdf: Bool, productLabel: Bool = false) async throws -> String {

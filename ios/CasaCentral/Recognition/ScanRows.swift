@@ -43,10 +43,7 @@ struct ScanActions: View {
 
     var body: some View {
         Button("Review details", systemImage: "checklist") {
-            reader.session = ScanSession(role: link.role, scans: [link])
-        }
-        Button("Read Again", systemImage: "text.viewfinder") {
-            reader.read(link, storage: storage)
+            if link.role == .serial || link.recognizedText.isEmpty { reader.read(link, storage: storage) }
             reader.session = ScanSession(role: link.role, scans: [link])
         }
         .disabled(reader.pending.contains(link.id))

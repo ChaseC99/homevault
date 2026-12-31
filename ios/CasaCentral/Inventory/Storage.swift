@@ -199,6 +199,26 @@ struct Original: Sendable {
             return link
         }
     }
+
+    /// A shared original has a separate attachment, name and review history on each item.
+    func attachReceipt(_ source: Assignment, to item: Belonging) throws -> Assignment {
+        guard source.modelContext == context, !source.isDeleted, source.role == .receipt,
+            item.modelContext == context, !item.isDeleted, let room = item.room, let home = room.home,
+            source.item?.room?.home == home, let asset = source.asset, asset.home == home, asset.originalData != nil
+        else { throw InventoryError("Choose an available receipt from this property.") }
+        if let saved = item.receipts.first(where: { $0.asset == asset }) { return saved }
+        return try write {
+            let link = Assignment(asset: asset, room: room, role: .receipt, sequence: home.nextSequence)
+            home.nextSequence += 1
+            context.insert(link)
+            link.item = item
+            link.receiptName = source.receiptName
+            link.recognizedText = source.recognizedText
+            link.recognitionError = source.recognitionError
+            link.scanQuarterTurns = source.scanQuarterTurns
+            return link
+        }
+    }
 }
 
 extension View {

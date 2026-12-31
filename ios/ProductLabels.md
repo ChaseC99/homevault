@@ -1,8 +1,8 @@
 # Product label scanning
 
-Tap **Scan** beside Serial number in Item Details. Choose an item photo, a new photo or an image from the library. Check each suggested serial number, brand and model against the label. Apply them independently. **Undo** restores the previous value for that field while the scan is open. A new scan clears the earlier undo history.
+Tap **Scan** beside Serial number in Item Details. Choose an item photo, a new photo or an image from the library. Check each suggested serial number, brand and model against the label. Correct any misread characters and skip unwanted fields with **×**. Choose **Restore** to include a skipped suggestion again. Only **Apply** changes the item details.
 
-[ProductFieldsScan](CasaCentral/Recognition/ProductFieldsScan.swift) reads Vision text on device. The scanner enlarges small or narrow images, lines up text boxes by row and separates columns with tabs. It recognizes headings such as `S/N`, `SER`, `MOD` and `M/N`, including some bilingual captions and codes split across boxes. It also recognizes common brand words and several tool and engine plate layouts. It reads printed characters, including text near barcodes. It does not decode barcode contents or look up products online.
+[ProductFieldsScan](CasaCentral/Recognition/ProductFieldsScan.swift) reads Vision text on device. The scanner enlarges small or narrow images, lines up text boxes by row and separates columns with tabs. It recognizes headings such as `S/N`, `SER`, `MOD` and `M/N`, including some bilingual captions and codes split across boxes. On sideways photos with incomplete results, it can retry on an upright crop of the detected text. It matches values under adjacent headings even when a third column contains a manufacture date. It also recognizes common brand words and several tool and engine plate layouts. It reads printed characters, including text near barcodes. It does not decode barcode contents or look up products online.
 
 ## Original 60 examples
 

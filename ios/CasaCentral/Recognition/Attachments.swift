@@ -21,6 +21,8 @@ struct Attachments: View {
     let item: Belonging
     let reader: ScanReader
     @State private var importing = false
+    @State private var choosing = false
+    @State private var chosenReceipt: Assignment?
     @State private var expanded = false
     @State private var error: String?
     @Binding var inspecting: Assignment?
@@ -46,6 +48,10 @@ struct Attachments: View {
                 expanded = true
                 reader.session = ScanSession(role: .receipt)
             }, imported: attach) {
+                Button("Use Existing Receipt", systemImage: "receipt") {
+                    expanded = true
+                    choosing = true
+                }
                 Button("Choose from Files", systemImage: "doc.badge.plus") { importing = true }
             } label: {
                 if receipts.isEmpty {
@@ -63,6 +69,14 @@ struct Attachments: View {
                         .background(.tint.opacity(0.1), in: Capsule())
                         .padding(.leading, 28).padding(.vertical, 4)
                 }
+            }
+            .sheet(isPresented: $choosing, onDismiss: {
+                guard let chosenReceipt else { return }
+                self.chosenReceipt = nil
+                if chosenReceipt.recognizedText.isEmpty { reader.read(chosenReceipt, storage: storage) }
+                reader.session = ScanSession(role: .receipt, scans: [chosenReceipt])
+            }) {
+                ExistingReceiptPicker(item: item) { chosenReceipt = $0 }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
                 do {
@@ -107,10 +121,9 @@ struct SerialNumberField: View {
                 DetailIcon(symbol: "barcode", color: .purple)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Serial number").accessibilityHidden(true)
-                    TextField("Serial number", text: $draft.serial, prompt: Text("Enter number"))
+                    SelectAllField(title: "Serial number", text: $draft.serial, editing: $editing, prompt: Text("Enter number"))
                         .font(.subheadline).foregroundStyle(editing ? .primary : .secondary)
-                        .autocorrectionDisabled().focused($editing)
-                        .accessibilityLabel("Serial number")
+                        .autocorrectionDisabled()
                 }
                 .contentShape(.rect)
                 .onTapGesture { editing = true }
@@ -172,10 +185,12 @@ struct SerialNumberField: View {
 }
 
 private struct LabelScanRow: View {
+    @Environment(Storage.self) private var storage
     let link: Assignment
     let reader: ScanReader
     let open: () -> Void
     @State private var showingText = false
+    @State private var deleting = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -198,12 +213,17 @@ private struct LabelScanRow: View {
             if !reader.pending.contains(link.id) {
                 Menu("Label Scan Options", systemImage: "ellipsis.circle") {
                     ScanActions(link: link, reader: reader, showingText: $showingText)
+                    Button("Delete Label Scan", systemImage: "trash", role: .destructive) { deleting = true }
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .frame(minWidth: 44, minHeight: 44)
             }
         }
+        .modifier(DeleteConfirmation(
+            name: "Label Scan", showing: $deleting,
+            contents: "Item photos and saved details will be kept."
+        ) { try storage.remove([link]) })
         .sheet(isPresented: $showingText) { ExtractedText(text: link.recognizedText) }
     }
 }

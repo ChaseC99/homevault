@@ -24,26 +24,19 @@ struct ScanFlow: View {
         _index = State(initialValue: session.scans.indices.first)
     }
 
-    private var returnToCamera: (() -> Void)? {
-        if session.scans.isEmpty { return { backToCamera() } }
-        return nil
-    }
-
     var body: some View {
         Group {
             if let selected = index {
                 ScanReview(
                     link: scans[selected], item: item, draft: $draft, reader: reader, index: selected,
-                    count: scans.count, camera: returnToCamera,
+                    count: scans.count, captured: !session.scans.contains(scans[selected]),
+                    camera: { index = nil },
                     select: { self.index = $0 })
                     .problem($error)
             } else if let room = item.room {
                 CaptureView(
                     room: room, role: session.role, item: item,
-                    scanSaved: { link in
-                        scans.append(link)
-                        reader.read(link, storage: storage)
-                    }, reviewScans: { reviewCaptured() })
+                    scanSaved: didSave, reviewScans: reviewCaptured)
             }
         }
         .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.22), value: index != nil)
@@ -55,15 +48,19 @@ struct ScanFlow: View {
         if scans.isEmpty { dismiss() } else { index = 0 }
     }
 
-    private func backToCamera() {
-        do {
-            if session.role == .serial {
-                // Retake is available only for a new, single-shot label, never a reused item photo.
-                try storage.remove(scans)
-                scans.removeAll()
+    private func didSave(_ link: Assignment) {
+        if session.role == .serial {
+            // Only retire a shot taken here, and only once its replacement is safely saved.
+            // A cancelled retake or a scan from an existing photo keeps the original.
+            if let previous = scans.first, !session.scans.contains(previous) {
+                do { try storage.remove([previous]) }
+                catch { self.error = error.localizedDescription }
             }
-            index = nil
-        } catch { self.error = error.localizedDescription }
+            scans = [link]
+        } else {
+            scans.append(link)
+        }
+        reader.read(link, storage: storage)
     }
 }
 
@@ -74,29 +71,38 @@ private struct ScanReview: View {
     let reader: ScanReader
     let index: Int
     let count: Int
-    let camera: (() -> Void)?
+    let captured: Bool
+    let camera: () -> Void
     let select: (Int) -> Void
-    @State private var expanded = false
+    @State private var collapsed = false
     @State private var choices: [UUID: [ScanDetail]] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric private var detailsHeight: CGFloat = 420
+    @ScaledMetric private var emptyHeight: CGFloat = 270
 
     var body: some View {
+        let serial = link.role == .serial
+        let missingSerial = serial && choices[link.id]?.contains(where: { $0.id == .serial }) == false
+        let empty = choices[link.id]?.isEmpty == true
         VStack(spacing: 0) {
             ScanNavigation(
-                serial: link.role == .serial, index: index, count: count,
-                expanded: $expanded, camera: camera,
+                serial: serial, index: index, count: count,
+                camera: captured && !missingSerial ? camera : nil,
                 select: select)
             GeometryReader { geo in
                 let wide = geo.size.width > geo.size.height && geo.size.width > 570
+                let previewHeight = max(60, geo.size.height - (empty ? emptyHeight : detailsHeight))
                 let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
                 layout {
-                    ScanSource(link: link, compact: !wide && !expanded)
+                    ScanSource(link: link)
                         .id(link.id)
-                        .frame(height: expanded || wide ? nil : max(60, min(geo.size.height * 0.38, geo.size.height - 440)))
-                    if !expanded {
+                        .frame(height: collapsed || wide ? nil : previewHeight)
+                    if !collapsed {
                         ScanPanel(
                             link: link, item: item, draft: $draft, reader: reader,
-                            multiple: count > 1, choices: $choices[link.id]
+                            multiple: count > 1, choices: $choices[link.id],
+                            retake: missingSerial ? camera : nil, captured: captured,
+                            collapse: { collapsed = true }
                         )
                         .id(link.id)
                         .frame(width: wide ? min(460, geo.size.width * 0.54) : nil)
@@ -104,32 +110,47 @@ private struct ScanReview: View {
                     }
                 }
             }
+            if collapsed {
+                Button { collapsed = false } label: {
+                    Label("Show details", systemImage: "chevron.up")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .foregroundStyle(.white)
+                        .contentShape(.rect)
+                }
+                .gesture(DragGesture().onEnded { if $0.translation.height < -24 { collapsed = false } })
+                .transition(.move(edge: .bottom))
+            }
         }
         .background(.black)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: expanded)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: collapsed)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: empty)
         .interactiveDismissDisabled()
     }
 }
 
 private struct ScanNavigation: View {
+    @Environment(\.dismiss) private var dismiss
     let serial: Bool
     let index: Int
     let count: Int
-    @Binding var expanded: Bool
     let camera: (() -> Void)?
     let select: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 6) {
-            if let camera, !expanded {
+            if let camera {
                 Button(action: camera) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.backward")
+                    HStack(spacing: serial ? 6 : 3) {
+                        Image(systemName: serial ? "arrow.clockwise.circle.fill" : "chevron.backward")
+                            .font(serial ? .title2 : .subheadline.weight(.medium))
+                            .accessibilityHidden(true)
                         Text(serial ? "Retake" : "Camera")
+                            .font(.subheadline.weight(.medium))
                     }
                     .frame(minHeight: 44)
+                    .contentShape(.rect)
                 }
-                .font(.subheadline.weight(.medium))
             }
             Spacer(minLength: 0)
             if count > 1 {
@@ -138,14 +159,17 @@ private struct ScanNavigation: View {
                 Text("\(index + 1) of \(count)").font(.subheadline.monospacedDigit())
                 Button("Next scan", systemImage: "chevron.forward.circle") { select(index + 1) }
                     .disabled(index == count - 1)
-            } else {
-                Text(serial ? "Product label" : "Receipt").font(.headline)
+            } else if !serial {
+                Text("Receipt").font(.headline)
             }
             Spacer(minLength: 0)
-            Button(
-                expanded ? "Back to details" : "Enlarge scan",
-                systemImage: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-            ) { expanded.toggle() }
+            Button { dismiss() } label: {
+                Label("Close review", systemImage: "xmark.circle.fill")
+                    .font(.title2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityHint("Keeps the attachment without applying details.")
         }
         .labelStyle(.iconOnly)
         .controlSize(.large)
@@ -159,22 +183,14 @@ private struct ScanNavigation: View {
 
 private struct ScanSource: View {
     let link: Assignment
-    let compact: Bool
     @State private var scale: CGFloat = 1
     @State private var document: PDFDocument?
-    @State private var preview: CGImage?
 
     var body: some View {
         ZStack {
             if let asset = link.asset {
                 if asset.type == UTType.pdf.identifier {
                     if let document { PDFPreview(document: document) }
-                } else if compact, let preview {
-                    ScrollView {
-                        Image(uiImage: link.previewRotation.applying(to: UIImage(cgImage: preview)))
-                            .resizable().scaledToFit()
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
                 } else {
                     ZoomablePhoto(asset: asset, scale: $scale, rotation: link.previewRotation)
                 }
@@ -182,15 +198,9 @@ private struct ScanSource: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .task(id: link.id) {
-            guard let asset = link.asset, let data = asset.originalData else { return }
-            if asset.type == UTType.pdf.identifier {
+        .onChange(of: link.asset?.id, initial: true) {
+            if let asset = link.asset, asset.type == UTType.pdf.identifier, let data = asset.originalData {
                 document = PDFDocument(data: data)
-            } else {
-                let result = await Task.detached(priority: .userInitiated) {
-                    Original.thumbnail(data, size: 1800)
-                }.value
-                if !Task.isCancelled { preview = result }
             }
         }
     }
@@ -202,9 +212,11 @@ private struct ScanPanel: View {
     let item: Belonging
     @Binding var draft: ItemDraft
     let reader: ScanReader
-    @Environment(Storage.self) private var storage
     let multiple: Bool
     @Binding var choices: [ScanDetail]?
+    let retake: (() -> Void)?
+    let captured: Bool
+    let collapse: () -> Void
     @GestureState private var drag: CGFloat = 0
 
     var body: some View {
@@ -226,6 +238,10 @@ private struct ScanPanel: View {
                             .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    Button(action: collapse) {
+                        Label("Hide details", systemImage: "chevron.down")
+                            .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
+                    }
                 }
             }
             .padding(.vertical, 10)
@@ -235,7 +251,7 @@ private struct ScanPanel: View {
             }.onEnded { value in
                 if value.translation.height > 70 ||
                     (value.translation.height > 20 && value.predictedEndTranslation.height > 150) {
-                    dismiss()
+                    collapse()
                 }
             })
             ScrollView {
@@ -248,16 +264,18 @@ private struct ScanPanel: View {
                         } else {
                             Text("Try a closer photo in good light.").foregroundStyle(.secondary)
                         }
-                        Button("Read Again", systemImage: "text.viewfinder") {
-                            reader.read(link, storage: storage)
-                        }
-                        .padding(.vertical)
                     } else if let details = Binding($choices) {
-                        if serial && !details.wrappedValue.contains(where: { $0.id == .serial }) {
+                        if let retake {
                             Text("No clear serial number found.").font(.subheadline).foregroundStyle(.secondary)
+                            Button(captured ? "Retake" : "Scan New Label", systemImage: "camera", action: retake)
+                                .buttonStyle(.bordered).padding(.vertical, 6)
                         }
                         if multiple {
                             Text("Only details from this receipt will be applied. All photos stay attached.")
+                                .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
+                        }
+                        if link.sharedReceipt {
+                            Text("This receipt is on multiple items. Check the unit price before using the total.")
                                 .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
                         }
                         ForEach(details) { $detail in
@@ -270,7 +288,14 @@ private struct ScanPanel: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             VStack(spacing: 2) {
-                if !pending && count > 0 {
+                if !pending, choices?.isEmpty == true, let retake {
+                    Button(action: retake) {
+                        Label(captured ? "Retake" : "Scan New Label", systemImage: "camera.fill")
+                            .fontWeight(.semibold).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(AccentButtonStyle())
+                    .controlSize(.large)
+                } else if !pending && count > 0 {
                     Button {
                         ScanDetail.apply(choices ?? [], to: &draft)
                         dismiss()
@@ -289,11 +314,13 @@ private struct ScanPanel: View {
                 Button {
                     dismiss()
                 } label: {
-                    if link.asset?.type == UTType.pdf.identifier { Text("Keep PDF only") }
-                    else if multiple { Text("Keep photos only") }
-                    else { Text("Keep photo only") }
+                    Group {
+                        if link.asset?.type == UTType.pdf.identifier { Text("Keep PDF only") }
+                        else if multiple { Text("Keep photos only") }
+                        else { Text("Keep photo only") }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
                 }
-                .frame(minHeight: 44)
                 .accessibilityIdentifier("scan.keep")
             }
             .padding(.top, 6)
@@ -309,7 +336,8 @@ private struct ScanPanel: View {
             if pending {
                 choices = nil
             } else if choices == nil {
-                choices = ScanDetail.suggestions(role: link.role, text: link.recognizedText, draft: draft)
+                choices = ScanDetail.suggestions(role: link.role, text: link.recognizedText, draft: draft,
+                                                 sharedReceipt: link.sharedReceipt)
             }
         }
     }

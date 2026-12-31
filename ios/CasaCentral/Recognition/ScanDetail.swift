@@ -76,7 +76,7 @@ struct ScanDetail: Identifiable {
         selected = original.trimmed.isEmpty
     }
 
-    static func suggestions(role: Role, text: String, draft: ItemDraft) -> [Self] {
+    static func suggestions(role: Role, text: String, draft: ItemDraft, sharedReceipt: Bool = false) -> [Self] {
         var rows: [Self] = []
         if role == .receipt {
             let receipt = ReceiptFields(text)
@@ -85,6 +85,7 @@ struct ScanDetail: Identifiable {
             if let total = receipt.total {
                 let quantity = Int(draft.quantity).flatMap { (1...99999).contains($0) ? $0 : nil } ?? 1
                 var price = Self(.price, ReceiptPrice.price(cents: total, units: quantity), draft: draft)
+                if sharedReceipt { price.selected = false }
                 price.total = total
                 price.quantity = quantity
                 rows.append(price)

@@ -30,7 +30,9 @@ struct ScanDetailRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(detail.id.title).font(.caption).foregroundStyle(.secondary)
                         if !detail.selected {
-                            Text(formatted(detail.original)).font(.body.weight(.semibold))
+                            if !detail.original.trimmed.isEmpty {
+                                Text(formatted(detail.original)).font(.body.weight(.semibold))
+                            }
                             if detail.alreadySet {
                                 Text("Already set").font(.caption).foregroundStyle(.secondary)
                             } else {
@@ -43,9 +45,8 @@ struct ScanDetailRow: View {
                         } else if detail.id == .price {
                             HStack(spacing: 0) {
                                 Text("$").accessibilityHidden(true)
-                                TextField(title, text: $detail.value)
+                                SelectAllField(title: "Unit price", text: $detail.value, editing: $editing)
                                     .keyboardType(.decimalPad)
-                                    .focused($editing)
                                     .accessibilityIdentifier("scan.edit.price")
                             }
                             .font(.body.weight(.semibold))
@@ -55,11 +56,15 @@ struct ScanDetailRow: View {
                                 Text("\((Decimal(total) / 100).usd) ÷ \(detail.quantity) units")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
+                        } else if detail.id == .serial {
+                            SelectAllField(title: "Serial number", text: $detail.value, editing: $editing, axis: .vertical)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .font(.body.monospaced().weight(.semibold))
+                                .accessibilityIdentifier("scan.edit.serial")
                         } else {
                             TextField(title, text: $detail.value, axis: .vertical)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .font(.body.weight(.semibold))
-                                .monospaced(detail.id == .serial)
                                 .focused($editing)
                                 .accessibilityIdentifier("scan.edit.\(detail.id)")
                         }

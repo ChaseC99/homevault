@@ -63,11 +63,17 @@ struct ZoomablePhoto: View {
         GeometryReader { geo in
             if let data = asset.originalData, let image = UIImage(data: data) {
                 let zoom = min(12, max(1, scale * magnification))
+                let photo = rotation.applying(to: image)
+                let fit = min(geo.size.width / photo.size.width, geo.size.height / photo.size.height)
                 ScrollView([.vertical, .horizontal]) {
-                    Image(uiImage: rotation.applying(to: image)).resizable().scaledToFit()
-                        .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
+                    Image(uiImage: photo).resizable()
+                        .frame(width: photo.size.width * fit * zoom, height: photo.size.height * fit * zoom)
+                        .frame(minWidth: geo.size.width, minHeight: geo.size.height)
+                        .contentShape(.rect)
                         .onTapGesture(count: 2) { scale = scale == 1 ? 3 : 1 }
                 }
+                // Center the photo when the panel moves, without zooming its letterbox margins.
+                .defaultScrollAnchor(.center)
                 // Let the room gallery handle horizontal swipes until the photo can pan.
                 .scrollDisabled(zoom == 1)
                 .simultaneousGesture(

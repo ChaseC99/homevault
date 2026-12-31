@@ -150,6 +150,15 @@ struct ProductFieldsScan {
         else { return nil }
         let clean = value.replacingOccurrences(of: #" *- *"#, with: "-", options: .regularExpression)
             .replacingOccurrences(of: #"(?<=[A-Za-z])\. +(?=[A-Za-z]{1,4}-\d)"#, with: ".", options: .regularExpression)
+        // Some appliance plates space out the model and serial within one box.
+        // Stop at the tab before the adjacent electrical ratings.
+        if field == .model,
+            let grouped = clean.match(#"^([A-Z] +[A-Z]{1,4}\d{2,4}[A-Z]? +[A-Z]\d[A-Z]{1,3})(?=$|\t)"#) {
+            return grouped.replacingOccurrences(of: " ", with: "")
+        }
+        if field == .serial, let grouped = clean.match(#"^([A-Z]{2}\d +\d{5}[A-Z0-9])(?=$|\t)"#) {
+            return grouped.replacingOccurrences(of: " ", with: "")
+        }
         if field == .serial, let grouped = clean.match(#"^([A-Z0-9]{5} +\d{5})(?=$|\t)"#),
             grouped.contains(where: \.isLetter), grouped.first?.isNumber == true {
             return grouped.replacingOccurrences(of: " ", with: "")
@@ -195,6 +204,15 @@ struct ProductFieldsScan {
         let headings = cells[index].map(\.0).filter { $0 != .other }
         // Two adjacent headings with their values directly underneath.
         if headings.count == 2, Set(headings) == [.model, .serial], index + 1 < rows.count {
+            // Match the actual columns, preserving spaces inside a code and ignoring
+            // other columns such as the date of manufacture.
+            let labels = rows[index].components(separatedBy: "\t")
+            let values = rows[index + 1].components(separatedBy: "\t")
+            if labels.count == values.count, labels.count >= 2,
+                let column = labels.firstIndex(where: { split($0).first?.0 == field }),
+                values[column].contains(where: \.isNumber) {
+                return value(values[column], for: field)
+            }
             let columns = rows[index + 1].split(whereSeparator: \.isWhitespace)
             if index + 2 < rows.count, columns.count == 3,
                 rows[index + 1].matches(#"(?i)\b[A-Z]{3,9} +\d{4}\b"#),
@@ -273,6 +291,7 @@ struct ProductFieldsScan {
 
     private static func logo(in rows: [String]) -> String? {
         for row in rows {
+            if row.matches(#"(?i)\b(?:general\s+electric|(?:www\.)?ge\.com)\b"#) { return "GE" }
             for part in row.components(separatedBy: "\t") {
                 let words = part.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { $0.lowercased() }
                 guard let first = words.first else { continue }

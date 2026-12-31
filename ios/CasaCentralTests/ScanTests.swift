@@ -8,6 +8,62 @@ import UniformTypeIdentifiers
 @testable import CasaCentral
 
 extension CasaCentralTests {
+    @Test func reuseReceiptWithinProperty() throws {
+        let source = Belonging(in: room)
+        let kitchen = Room("Kitchen", in: home)
+        let target = Belonging(in: kitchen)
+        let third = Belonging(in: kitchen)
+        let other = Home("Other")
+        let outside = Belonging(in: Room("Kitchen", in: other))
+        try storage.write {
+            storage.context.insert(source)
+            storage.context.insert(kitchen)
+            storage.context.insert(target)
+            storage.context.insert(third)
+            storage.context.insert(other)
+            storage.context.insert(outside)
+        }
+        let pdf = try Original(fixture("receipt-two-pages.pdf"), allowPDF: true)
+        let original = try storage.save(pdf, room: room, role: .receipt, item: source)
+        try storage.write {
+            original.receiptName = "Order 12"
+            original.recognizedText = "OAK HOME STORE\n11/21/2026\nTOTAL $159.98"
+            original.scanQuarterTurns = 1
+        }
+        #expect(target.availableReceipts == [original])
+        #expect(source.availableReceipts.isEmpty && outside.availableReceipts.isEmpty)
+        #expect(throws: InventoryError.self) { try storage.attachReceipt(original, to: outside) }
+        storage.failNextSave = true
+        #expect(throws: InventoryError.self) { try storage.attachReceipt(original, to: target) }
+        #expect(target.receipts.isEmpty && !original.sharedReceipt)
+
+        let copy = try storage.attachReceipt(original, to: target)
+        #expect(try storage.attachReceipt(original, to: target) === copy)
+        #expect(copy.asset === original.asset && home.assets?.count == 1)
+        #expect(copy.room == kitchen && copy.item == target && original.item == source)
+        #expect(copy.recognizedText == original.recognizedText && copy.scanQuarterTurns == 1)
+        #expect(copy.receiptName == "Order 12")
+        #expect(copy.sharedReceipt && original.sharedReceipt)
+        #expect(target.availableReceipts.isEmpty && third.availableReceipts.count == 1)
+        try storage.write { copy.receiptName = "Appliances" }
+        #expect(original.receiptName == "Order 12")
+
+        var draft = ItemDraft(target)
+        let details = ScanDetail.suggestions(role: .receipt, text: copy.recognizedText, draft: draft,
+                                             sharedReceipt: copy.sharedReceipt)
+        ScanDetail.apply(details, to: &draft)
+        #expect(draft.store == "OAK HOME STORE" && draft.purchased == "2026-11-21")
+        #expect(draft.price.isEmpty)
+        try storage.remove(room)
+        #expect(copy.asset?.originalData == pdf.data && !copy.sharedReceipt)
+        try storage.remove([copy])
+        #expect(home.assets?.isEmpty == true)
+    }
+
+    @Test func storeNamesIgnoreCaseAndOuterWhitespace() {
+        #expect(ItemFilter.distinctNames([" Cedar Home ", "", "oak", " \n", "cedar home"]) == ["Cedar Home", "oak"])
+    }
+
     @Test func confirmLabelWithCorrectionsAndExclusions() throws {
         var draft = ItemDraft(Belonging(in: room))
         draft.serial = "Existing"

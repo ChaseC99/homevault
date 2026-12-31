@@ -75,7 +75,10 @@ struct ScanPreview: View {
                 }
             }
         }
-        .preferredColorScheme(pdf ? nil : .dark)
+        // Keep the photo's dark appearance local so Item Details doesn't switch themes as the sheet opens.
+        .transformEnvironment(\.colorScheme) { scheme in
+            if !pdf { scheme = .dark }
+        }
         .onChange(of: link.asset?.id, initial: true) {
             // Keep the current page and zoom when the share sheet opens and closes.
             if pdf, let data = link.asset?.originalData { document = PDFDocument(data: data) }

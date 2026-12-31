@@ -37,7 +37,7 @@ struct ItemFilter: Equatable {
     var category: String?
     var order = Order.added
 
-    static func categories(_ values: [String]) -> [String] {
+    static func distinctNames(_ values: [String]) -> [String] {
         var seen = Set<String>()
         return values.map(\.trimmed).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -145,7 +145,7 @@ struct ItemList: View {
                     Picker("Category", selection: $filter.category) {
                         Text("All categories").tag(nil as String?)
                         Text("Uncategorized").tag(Optional(""))
-                        ForEach(ItemFilter.categories(items.map(\.category)), id: \.self) {
+                        ForEach(ItemFilter.distinctNames(items.map(\.category)), id: \.self) {
                             Text($0).tag(Optional($0))
                         }
                     }

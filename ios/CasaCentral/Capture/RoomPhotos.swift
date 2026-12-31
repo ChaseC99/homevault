@@ -12,39 +12,42 @@ struct RoomHeader: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 10))
-        layout {
-            RoomPhotoTile(room: room, capture: $capture, showPhotos: showPhotos)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(room.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        Text("^[\(itemCount) item](inflect: true)")
-                        Text("·").accessibilityHidden(true)
-                        Text(total)
+        VStack(spacing: 16) {
+            layout {
+                RoomPhotoTile(room: room, capture: $capture, showPhotos: showPhotos)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(room.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            Text("^[\(itemCount) item](inflect: true)")
+                            Text("·").accessibilityHidden(true)
+                            Text(total)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("^[\(itemCount) item](inflect: true)")
+                            Text(total)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("^[\(itemCount) item](inflect: true)")
-                        Text(total)
-                    }
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 5)
+
             Button {
                 capture = .item
             } label: {
-                ViewThatFits(in: .horizontal) {
-                    Label("Add Items", systemImage: "camera.fill").labelStyle(.titleAndIcon)
-                    Image(systemName: "camera.fill")
-                }
-                .font(.subheadline.weight(.semibold))
-                .frame(minWidth: 24, minHeight: 30)
+                Label("Add Items", systemImage: "camera.fill")
+                    .labelStyle(.titleAndIcon)
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(AccentButtonStyle()).buttonBorderShape(.capsule)
-            .accessibilityLabel("Add Items")
+            .buttonStyle(AccentButtonStyle())
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .frame(maxWidth: 480)
         }
-        .padding(.leading, 5)
         .padding(.vertical, 8)
     }
 }

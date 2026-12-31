@@ -24,6 +24,27 @@ struct ProductLabelParsingTests {
         #expect(scan.brand == nil)
     }
 
+    @Test func applianceColumnsPreserveGroupedIdentifiers() {
+        let oven = ProductFieldsScan("""
+            GENERAL ELECTRIC CO.
+            MODEL NO.\tSERIAL NO.\tMANUFACTURED
+            HVM1540SN2SS\tDT 900097B\tFEBRUARY - 2010
+            """)
+        #expect(oven.brand == "GE")
+        #expect(oven.model == "HVM1540SN2SS")
+        #expect(oven.serial == "DT900097B")
+
+        let range = ProductFieldsScan("""
+            LISTED\tge.com or 800 - GE -CARES
+            MENTION THIS MODEL NO. SERIAL NO.\tHOUSEHOLD ELECTRIC RANGE
+            MODEL NO.\tJ BS55S M3SS\tKW\t7.9
+            SERIAL NO.\tGT2 48974Q\t120/240V
+            """)
+        #expect(range.brand == "GE")
+        #expect(range.model == "JBS55SM3SS")
+        #expect(range.serial == "GT248974Q")
+    }
+
     @Test func punctuationAndPrefixes() {
         let scan = ProductFieldsScan("Whirlpool®\nMOD. NO. Q5 - 6R\t120 V AC\nSER: ZX 07156A3\t60 Hz")
         #expect(scan.brand == "Whirlpool")

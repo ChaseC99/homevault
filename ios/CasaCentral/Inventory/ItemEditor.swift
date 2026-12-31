@@ -102,7 +102,7 @@ struct ItemEditor: View {
                         item: item, reader: reader, inspecting: $inspectingScan,
                         loading: $loading
                     )
-                    PurchaseFields(item: item, draft: $draft)
+                    PurchaseFields(item: item, draft: $draft, proxy: proxy)
                     SerialNumberField(
                         item: item, draft: $draft, reader: reader, inspecting: $inspectingScan, loading: $loading)
                     ProductFields(item: item, draft: $draft, proxy: proxy)
@@ -338,6 +338,7 @@ struct DetailLabel: View {
 private struct PurchaseFields: View {
     let item: Belonging
     @Binding var draft: ItemDraft
+    let proxy: ScrollViewProxy
 
     private var summary: String {
         var values = [String]()
@@ -356,24 +357,105 @@ private struct PurchaseFields: View {
 
     var body: some View {
         DisclosureGroup {
-            HStack {
-                Text("Quantity")
-                TextField("Quantity", text: $draft.quantity).multilineTextAlignment(.trailing).keyboardType(
-                    .numberPad)
-            }
-            HStack {
-                Text("Unit price")
-                TextField("Unit price", text: $draft.price, prompt: Text("Add price"))
-                    .multilineTextAlignment(.trailing)
-                    .keyboardType(.decimalPad).accessibilityLabel("Unit price")
-            }
+            PurchaseNumber(title: "Quantity", value: $draft.quantity, keyboard: .numberPad)
+            PurchaseNumber(title: "Unit price", value: $draft.price, keyboard: .decimalPad, prompt: Text("Add price"))
             if item.cents != nil && item.quantity > 1 {
                 LabeledContent("Total", value: item.total.usd)
             }
             CalendarField(label: "Purchase date", value: $draft.purchased)
-            NamedField("Store", text: $draft.store, prompt: "Where did you buy it?")
+            StoreField(value: $draft.store, proxy: proxy)
+                .id(ScanDetail.Field.store)
         } label: {
             DetailLabel(title: "Purchase", symbol: "creditcard", color: .accentColor, summary: summary)
+        }
+    }
+}
+
+/// Select once on entry. A second tap can still place the cursor for a correction.
+struct SelectAllField: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+    @FocusState.Binding var editing: Bool
+    var prompt: Text?
+    var axis: Axis?
+    @State private var selection: TextSelection?
+
+    var body: some View {
+        TextField(title, text: $text, selection: $selection, prompt: prompt, axis: axis)
+            .accessibilityLabel(Text(title))
+            .focused($editing)
+            .onChange(of: editing) {
+                selection = editing && !text.isEmpty ? TextSelection(range: text.startIndex..<text.endIndex) : nil
+            }
+    }
+}
+
+private struct PurchaseNumber: View {
+    let title: LocalizedStringKey
+    @Binding var value: String
+    let keyboard: UIKeyboardType
+    var prompt: Text?
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        HStack {
+            Text(title)
+            SelectAllField(title: title, text: $value, editing: $editing, prompt: prompt)
+                .multilineTextAlignment(.trailing)
+                .keyboardType(keyboard)
+        }
+        .contentShape(.rect)
+        .onTapGesture { editing = true }
+    }
+}
+
+private struct StoreField: View {
+    @Binding var value: String
+    let proxy: ScrollViewProxy
+    @Query private var items: [Belonging]
+    @FocusState private var focused: Bool
+    @State private var stores = [String]()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NamedField("Store", text: $value, prompt: "Where did you buy it?")
+                .focused($focused)
+                .submitLabel(.done)
+                .onChange(of: focused) {
+                    // Snapshot before autosave starts updating the current item on every keystroke.
+                    if focused {
+                        stores = ItemFilter.distinctNames(items.map(\.store))
+                        revealSuggestions()
+                    }
+                }
+            if focused {
+                let query = value.trimmed
+                let matches = stores.filter { query.isEmpty || $0.localizedStandardContains(query) }
+                if !matches.isEmpty {
+                    ScrollView(.horizontal) {
+                        LazyHStack {
+                            ForEach(matches, id: \.self) { store in
+                                Button(store) {
+                                    value = store
+                                    focused = false
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            if focused { revealSuggestions() }
+        }
+    }
+
+    private func revealSuggestions() {
+        if !stores.isEmpty {
+            withAnimation { proxy.scrollTo(ScanDetail.Field.store, anchor: .center) }
         }
     }
 }
@@ -459,7 +541,7 @@ private struct CategoryField: View {
             .onTapGesture { focused = true }
             .onChange(of: focused) {
                 if focused {
-                    choices = ItemFilter.categories(
+                    choices = ItemFilter.distinctNames(
                         [
                             "Furniture", "Electronics", "Appliances", "Art", "Decor",
                             "Home Fixtures / Equipment", "Clothing", "Jewelry", "Tools", "Other",
