@@ -612,11 +612,14 @@ final class CasaCentralUITests: XCTestCase {
                 tap("Photo Library")
             }
             let photo = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
-            XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 12), app.debugDescription)
+            // The system picker can take time to index a freshly seeded simulator library.
+            XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 45), app.debugDescription)
             photo.tap()
             if receipt { tap("Add") }
             XCTAssertTrue(app.buttons["scan.apply"].waitForExistence(timeout: 15), app.debugDescription)
             if receipt {
+                XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 2 details")
+                tap("scan.use.price")
                 XCTAssertEqual(app.textFields["scan.edit.price"].value as? String, "760.00")
                 XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 3 details")
                 captureScreen("Review imported receipt")
@@ -913,6 +916,8 @@ final class CasaCentralUITests: XCTestCase {
         }
         tap("Done")
         XCTAssertTrue(app.buttons["scan.apply"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 2 details")
+        tap("scan.use.price")
         XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 3 details")
         tap("scan.dismiss.price")
         XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 2 details")
@@ -962,6 +967,8 @@ final class CasaCentralUITests: XCTestCase {
         tap("Done")
         let useStore = app.buttons["scan.use.store"]
         XCTAssertTrue(useStore.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertFalse(app.buttons["scan.apply"].exists)
+        tap("scan.use.price")
         let price = app.textFields["scan.edit.price"]
         XCTAssertEqual(price.value as? String, "760.00")
         XCTAssertEqual(app.buttons["scan.apply"].label, "Apply 1 detail")

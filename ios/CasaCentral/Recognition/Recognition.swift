@@ -6,6 +6,11 @@ import UniformTypeIdentifiers
 import Vision
 
 struct ReceiptFields {
+    // String.range(.regularExpression) misses some all-caps suffixes on iOS 18.
+    private static let merchantSuffix = try? NSRegularExpression(
+        pattern: #"^(sdn\.? bhd|llc|inc|ltd|foods|produce|(?:farmers )?markets?)\.?$"#,
+        options: .caseInsensitive)
+
     var store: String?
     var date: String?
     var total: Int?
@@ -52,7 +57,7 @@ struct ReceiptFields {
             if index + 1 < lines.count {
                 let next = lines[index + 1]
                 if (name.hasSuffix("&") && next.matches(#"^\p{L}[\p{L} '&.-]+$"#))
-                    || next.matches(#"(?i)^(sdn\.? bhd|llc|inc|ltd|foods|produce|(?:farmers )?markets?)\.?$"#)
+                    || merchantSuffix?.firstMatch(in: next, range: NSRange(next.startIndex..., in: next)) != nil
                 {
                     name += " " + next
                 }

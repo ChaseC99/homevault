@@ -277,6 +277,9 @@ private struct ScanPanel: View {
                         if link.sharedReceipt {
                             Text("This receipt is on multiple items. Check the unit price before using the total.")
                                 .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
+                        } else if choices?.contains(where: { $0.id == .price }) == true {
+                            Text("The suggested price uses the whole receipt. Check the item’s price before choosing Use.")
+                                .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
                         }
                         ForEach(details) { $detail in
                             ScanDetailRow(detail: $detail)
@@ -336,8 +339,7 @@ private struct ScanPanel: View {
             if pending {
                 choices = nil
             } else if choices == nil {
-                choices = ScanDetail.suggestions(role: link.role, text: link.recognizedText, draft: draft,
-                                                 sharedReceipt: link.sharedReceipt)
+                choices = ScanDetail.suggestions(role: link.role, text: link.recognizedText, draft: draft)
             }
         }
     }

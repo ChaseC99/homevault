@@ -49,8 +49,7 @@ extension CasaCentralTests {
         #expect(original.receiptName == "Order 12")
 
         var draft = ItemDraft(target)
-        let details = ScanDetail.suggestions(role: .receipt, text: copy.recognizedText, draft: draft,
-                                             sharedReceipt: copy.sharedReceipt)
+        let details = ScanDetail.suggestions(role: .receipt, text: copy.recognizedText, draft: draft)
         ScanDetail.apply(details, to: &draft)
         #expect(draft.store == "OAK HOME STORE" && draft.purchased == "2026-11-21")
         #expect(draft.price.isEmpty)
@@ -84,18 +83,17 @@ extension CasaCentralTests {
         #expect(draft.model == "Newer edit")
     }
 
-    @Test func receiptPriceIsIncludedByDefaultAndSupportsCorrections() throws {
+    @Test func receiptPriceRequiresConsentAndSupportsCorrections() throws {
         var draft = ItemDraft(Belonging(in: room))
         let text = "OAK HOME STORE\n11/21/2026\nTOTAL $159.98"
         var details = ScanDetail.suggestions(role: .receipt, text: text, draft: draft)
-        #expect(details.filter(\.included).map(\.id) == [.store, .date, .price])
+        #expect(details.filter(\.included).map(\.id) == [.store, .date])
         let index = try #require(details.firstIndex { $0.id == .price })
         #expect(details[index].value == "159.98" && draft.price.isEmpty)
-        details[index].excluded = true
         var skipped = draft
         ScanDetail.apply(details, to: &skipped)
         #expect(skipped.store == "OAK HOME STORE" && skipped.purchased == "2026-11-21" && skipped.price.isEmpty)
-        details[index].excluded = false
+        details[index].selected = true
         details[index].value = "79.999"
         #expect(details[index].priceError != nil && !details[index].included)
         details[index].value = "79.99"
@@ -108,8 +106,10 @@ extension CasaCentralTests {
         draft.purchased = "2026-11-20"
         draft.quantity = "2"
         let text = "OAK HOME STORE\n11/21/2026\nTOTAL $159.98"
-        let details = ScanDetail.suggestions(role: .receipt, text: text, draft: draft)
-        #expect(details.filter(\.included).map(\.id) == [.store, .price])
+        var details = ScanDetail.suggestions(role: .receipt, text: text, draft: draft)
+        #expect(details.filter(\.included).map(\.id) == [.store])
+        let priceIndex = try #require(details.firstIndex { $0.id == .price })
+        details[priceIndex].selected = true
         ScanDetail.apply(details, to: &draft)
         #expect(draft.price == "79.99" && draft.purchased == "2026-11-20")
         draft.price = "80"
