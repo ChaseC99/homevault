@@ -32,14 +32,13 @@ final class CasaCentralUITests: XCTestCase {
             if !link.isHittable { app.swipeUp() }
             XCTAssertTrue(link.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
         }
+        let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version '")).firstMatch
+        if !version.isHittable { app.swipeUp() }
+        XCTAssertTrue(version.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["On this device"].exists)
+        XCTAssertFalse(app.buttons["How Your Data Is Used"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Build'")).firstMatch.exists)
         captureScreen("Support and legal")
-        let overview = app.buttons["How Your Data Is Used"]
-        if !overview.isHittable { app.swipeUp() }
-        XCTAssertTrue(overview.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        overview.tap()
-        XCTAssertTrue(app.navigationBars["How Your Data Is Used"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Casa Central stores'"))
-            .firstMatch.waitForExistence(timeout: 5))
     }
 
     func testInventoryFirstRoomPhotos() {
