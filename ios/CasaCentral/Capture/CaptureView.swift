@@ -91,9 +91,9 @@ struct CaptureView: View {
             if event.phase == .ended { shoot() }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: shutter)
-        .task { await camera.start() }
-        .onChange(of: phase) { _, state in
-            if state == .active && camera.denied { Task { await camera.start() } }
+        .task(id: phase) {
+            if phase == .active { await camera.start() }
+            if phase == .background { camera.stop() }
         }
         .onDisappear { camera.stop() }
         .photosPicker(

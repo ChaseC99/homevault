@@ -26,9 +26,45 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
     private struct Shot {
         let id: Int64
         let crop: ViewfinderCrop
-        let completion: (Result<Original, Error>) -> Void
+        let completion: @Sendable (Result<Original, Error>) -> Void
     }
     private var pending: Shot?
+
+    enum Event: Sendable {
+        case stateChanged, interruptionEnded, failure(reset: Bool)
+    }
+
+    private var changed: (@Sendable (Event) -> Void)?
+
+    func observe(_ callback: @escaping @Sendable (Event) -> Void) {
+        guard changed == nil else { return }
+        changed = callback
+        for name in [AVCaptureSession.didStartRunningNotification, AVCaptureSession.didStopRunningNotification,
+                     AVCaptureSession.wasInterruptedNotification, AVCaptureSession.interruptionEndedNotification,
+                     AVCaptureSession.runtimeErrorNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(sessionChanged), name: name, object: session)
+        }
+    }
+
+    @objc private func sessionChanged(_ notification: Notification) {
+        let event: Event
+        switch notification.name {
+        case AVCaptureSession.runtimeErrorNotification:
+            let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
+            event = .failure(reset: error?.code == .mediaServicesWereReset)
+        case AVCaptureSession.interruptionEndedNotification:
+            event = .interruptionEnded
+        default:
+            event = .stateChanged
+        }
+        queue.async { [self] in
+            if case .failure = event, let shot = pending {
+                pending = nil
+                shot.completion(.failure(InventoryError("The camera stopped. Please retake this photo.")))
+            }
+            changed?(event)
+        }
+    }
 
     func configure() throws -> AVCaptureDevice {
         if let device { return device }
@@ -77,9 +113,10 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         }
     }
 
-    func take(angle: CGFloat, crop: ViewfinderCrop, completion: @escaping (Result<Original, Error>) -> Void) {
+    func take(angle: CGFloat, crop: ViewfinderCrop, completion: @escaping @Sendable (Result<Original, Error>) -> Void) {
         queue.async { [self] in
-            guard session.isRunning, let connection = output.connection(with: .video) else {
+            guard pending == nil, session.isRunning, !session.isInterrupted,
+                let connection = output.connection(with: .video) else {
                 completion(.failure(InventoryError("Camera interrupted. Try again.")))
                 return
             }
@@ -108,7 +145,7 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         if let error { finish(id: resolvedSettings.uniqueID) { _ in throw error } }
     }
 
-    private func finish(id: Int64, process: @escaping (ViewfinderCrop) throws -> Original) {
+    private func finish(id: Int64, process: @escaping @Sendable (ViewfinderCrop) throws -> Original) {
         queue.async { [self] in
             guard let shot = pending, shot.id == id else { return }
             pending = nil
@@ -123,13 +160,22 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
     private var observation: NSKeyValueObservation?
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
     private var device: AVCaptureDevice?
-    var ready = false
+    private var active = false
+    private var generation = 0
+    private var retriedReset = false
+    private(set) var ready = false
     var denied = false
     var unavailable: String?
     private var zoomOptions = CameraZoom()
     private(set) var zoom: CGFloat = 1
 
     func start() async {
+        guard !Task.isCancelled else { return }
+        active = true
+        retriedReset = false
+        ready = false
+        generation += 1
+        let request = generation
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-testInventory") {
                 ready = true
@@ -140,29 +186,68 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
             unavailable = "Use Import to choose photos from your library."
             return
         }
-        guard await AVCaptureDevice.requestAccess(for: .video) else {
+        let allowed = await AVCaptureDevice.requestAccess(for: .video)
+        guard active, generation == request, !Task.isCancelled else { return }
+        guard allowed else {
             denied = true
             unavailable = "Allow camera access in Settings or import photos below."
             return
         }
-        guard !Task.isCancelled else { return }
         denied = false
+        run()
+    }
+
+    private func run() {
         unavailable = nil
-        engine.queue.async { [engine] in
+        let request = generation
+        engine.queue.async { [engine, weak self] in
+            engine.observe { [weak self] event in
+                DispatchQueue.main.async { [weak self] in self?.handle(event) }
+            }
             do {
                 let device = try engine.configure()
-                engine.session.startRunning()
-                DispatchQueue.main.async {
+                if !engine.session.isRunning && !engine.session.isInterrupted { engine.session.startRunning() }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.active, self.generation == request else { return }
                     self.device = device
                     self.zoomOptions = CameraZoom(
                         minimum: device.minAvailableVideoZoomFactor, maximum: device.maxAvailableVideoZoomFactor,
                         multiplier: device.displayVideoZoomFactorMultiplier)
                     self.setZoom(self.zoom)
-                    self.ready = true
+                    self.handle(.stateChanged)
                 }
             } catch {
-                DispatchQueue.main.async { self.unavailable = error.localizedDescription }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.active, self.generation == request else { return }
+                    self.ready = false
+                    self.unavailable = error.localizedDescription
+                }
             }
+        }
+    }
+
+    private func handle(_ event: CameraSession.Event) {
+        guard active, !denied else { return }
+        let session = engine.session
+        if case .failure(let reset) = event {
+            ready = false
+            if reset && !retriedReset {
+                retriedReset = true
+                run()
+            } else {
+                unavailable = "The camera stopped unexpectedly. Retry or import photos below."
+            }
+            return
+        }
+        ready = device != nil && session.isRunning && !session.isInterrupted
+        if ready {
+            unavailable = nil
+        } else if session.isInterrupted {
+            unavailable = "The camera is temporarily in use or interrupted."
+        } else if case .interruptionEnded = event {
+            run()
+        } else {
+            unavailable = "The camera could not start. Retry or import photos below."
         }
     }
 
@@ -209,8 +294,8 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         }
     }
 
-    func take(_ done: @escaping @MainActor (Result<Original, Error>) -> Void) {
-        guard let layer = previewLayer, !layer.bounds.isEmpty else {
+    func take(_ done: @escaping @MainActor @Sendable (Result<Original, Error>) -> Void) {
+        guard ready, let layer = previewLayer, !layer.bounds.isEmpty else {
             done(.failure(InventoryError("The viewfinder is not ready. Try again.")))
             return
         }
@@ -250,7 +335,14 @@ private final class CameraSession: NSObject, AVCapturePhotoCaptureDelegate, @unc
         } catch { done(.failure(error)) }
     }
 
-    func stop() { engine.queue.async { [engine] in engine.session.stopRunning() } }
+    func stop() {
+        generation += 1
+        active = false
+        ready = false
+        engine.queue.async { [engine] in
+            if engine.session.isRunning { engine.session.stopRunning() }
+        }
+    }
 }
 
 struct Viewfinder: UIViewRepresentable {

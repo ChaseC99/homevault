@@ -71,6 +71,8 @@ struct CameraPreview: View {
                 } actions: {
                     if camera.denied, let url = URL(string: UIApplication.openSettingsURLString) {
                         Link("Open Settings", destination: url)
+                    } else {
+                        Button("Retry Camera") { Task { await camera.start() } }
                     }
                 }
             } else {
