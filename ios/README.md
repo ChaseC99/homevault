@@ -29,6 +29,8 @@ Tap a thumbnail to check the room and see the full photo. Swipe between shots an
 
 ## Data and recovery
 
+Open **Settings → Support and legal** to contact support or read the Privacy Policy and Terms of Service on the Casa Central website. **Settings → How Your Data Is Used** explains how the app handles inventory, Apple Maps address searches, attachments and exports, even when you’re offline.
+
 When two windows edit the same record, changes to separate fields are merged. If both edit the same field or both change the exterior photos, reopen the editor to review the latest saved changes before trying again. Save a copy of any unsaved text first. If a report identifies an unavailable original, replace the attachment or turn off that type of media in **Report Options**.
 
 Each installation starts empty. The app uses a versioned SwiftData store without CloudKit. The current schema stores an optional rotation for each scan. Existing receipt photos get a preview orientation when you expand Receipts. The web prototype and the native app do not exchange records. Original images and receipt PDFs live in external SwiftData storage. A photo is counted only after a successful save. Keep the capture screen open to retry an unsaved shot. Deleting the app can remove the inventory.

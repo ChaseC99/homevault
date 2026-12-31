@@ -309,6 +309,7 @@ struct SettingsView: View {
                         .never)
                     PhoneField(number: $phone)
                 }
+                SupportLinks()
                 Section("On this device") {
                     Label("Properties don’t sync between devices.", systemImage: "internaldrive")
                     Text(
@@ -319,6 +320,9 @@ struct SettingsView: View {
                     ]).volumeAvailableCapacityForImportantUsage {
                         LabeledContent("Available", value: bytes.formatted(.byteCount(style: .file)))
                     }
+                    NavigationLink("How Your Data Is Used") { PrivacyOverviewView() }
+                    LabeledContent(
+                        "Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     LabeledContent(
                         "Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
                 }
@@ -326,5 +330,51 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .toolbar { Button("Done") { dismiss() } }
         }
+    }
+}
+
+private struct SupportLinks: View {
+    private let website = "https://casacentral.carnaroli.software/"
+
+    var body: some View {
+        Section("Support and legal") {
+            if let url = URL(string: website + "#support") {
+                Link(destination: url) { Label("Contact Support", systemImage: "envelope") }
+            }
+            if let url = URL(string: website + "privacy/") {
+                Link(destination: url) { Label("Privacy Policy", systemImage: "hand.raised") }
+            }
+            if let url = URL(string: website + "terms/") {
+                Link(destination: url) { Label("Terms of Service", systemImage: "doc.text") }
+            }
+        }
+    }
+}
+
+private struct PrivacyOverviewView: View {
+    var body: some View {
+        List {
+            Section("Your inventory") {
+                Text("Casa Central stores properties, client and organizer details, items, photos, receipts and recognized text on this device. The developer does not collect or sell this inventory. The app has no advertising or tracking tools.")
+                Text("Camera access is optional. You can also import photos and files you choose. Text recognition runs on this device.")
+            }
+            Section("Apple Maps") {
+                Text("Apple Maps can receive address text for suggestions as you type and a saved address to show its map in Overview. Leave the address blank to avoid those lookups.")
+                if let url = URL(string: "https://www.apple.com/legal/privacy/data/en/apple-maps/") {
+                    Link("Apple Maps and privacy", destination: url)
+                }
+            }
+            Section("Sharing and backups") {
+                Text("When you save or share a report, the destination you choose receives a copy. Check the PDF and its options before sharing. Original photos can contain location metadata. Device backups may also include app data, depending on your settings.")
+            }
+            Section("Removing data") {
+                Text("Records stay on this device until removed. Delete a property to remove its rooms, items and attachments. Shared receipts remain while other items use them. Clear organizer details in Settings. Removing data here does not delete copies in Photos, Files, backups or reports you shared.")
+            }
+            Section("Questions during the beta") {
+                Text("Use Send Beta Feedback in TestFlight to contact the developer. Leave private inventory details out of your feedback and screenshots.")
+            }
+        }
+        .navigationTitle("How Your Data Is Used")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

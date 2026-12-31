@@ -23,6 +23,25 @@ final class CasaCentralUITests: XCTestCase {
         bar.buttons.firstMatch.tap()
     }
 
+    func testSupportAndPrivacyBeforeFirstProperty() {
+        launch()
+        tap("Settings")
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for title in ["Contact Support", "Privacy Policy", "Terms of Service"] {
+            let link = app.links[title]
+            if !link.isHittable { app.swipeUp() }
+            XCTAssertTrue(link.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        }
+        captureScreen("Support and legal")
+        let overview = app.buttons["How Your Data Is Used"]
+        if !overview.isHittable { app.swipeUp() }
+        XCTAssertTrue(overview.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        overview.tap()
+        XCTAssertTrue(app.navigationBars["How Your Data Is Used"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Casa Central stores'"))
+            .firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testInventoryFirstRoomPhotos() {
         launch(["-longRoom"])
         let kitchen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen'")).firstMatch
