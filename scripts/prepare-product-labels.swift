@@ -1,4 +1,4 @@
-// Run from the repository root on macOS. See ios/ProductLabels.md.
+// Run from the repository root on macOS. See docs/ProductLabels.md.
 import AppKit
 import CryptoKit
 import Foundation
@@ -21,7 +21,7 @@ struct Failure: LocalizedError {
     var errorDescription: String? { reason }
 }
 
-let root = URL(fileURLWithPath: "ios/CasaCentralTests/ProductLabels", isDirectory: true)
+let root = URL(fileURLWithPath: "CasaCentralTests/ProductLabels", isDirectory: true)
 let expected = root.appending(path: "ExpectedValues", directoryHint: .isDirectory)
 let output = root.appending(path: "LocalOriginals", directoryHint: .isDirectory)
 let sources = try ["product-labels.json", "electronics-labels.json"].flatMap { name in

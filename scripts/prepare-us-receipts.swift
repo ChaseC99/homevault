@@ -1,4 +1,4 @@
-// Run from the repository root on macOS. See ios/ReceiptCorpus.md.
+// Run from the repository root on macOS. See docs/ReceiptCorpus.md.
 import AppKit
 import CryptoKit
 import PDFKit
@@ -16,7 +16,7 @@ struct PreparationError: LocalizedError {
     init(_ description: String) { errorDescription = description }
 }
 
-let receipts = URL(fileURLWithPath: "ios/CasaCentralTests/Receipts", isDirectory: true)
+let receipts = URL(fileURLWithPath: "CasaCentralTests/Receipts", isDirectory: true)
 let retail = CommandLine.arguments.dropFirst().contains("--retail")
 let manifest = receipts.appending(path: "ExpectedValues", directoryHint: .isDirectory)
     .appending(path: retail ? "retail-receipts.json" : "us-receipts.json")

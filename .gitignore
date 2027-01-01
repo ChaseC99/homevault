@@ -1,20 +1,11 @@
-node_modules/
-dist/
 .DS_Store
-playwright-report/
-test-results/
-artifacts/
-
-*.tsbuildinfo
+/artifacts/
 
 # Xcode
 xcuserdata/
 DerivedData/
 *.xcresult
 
-# Optional public documents for local receipt OCR tests
-/ios/CasaCentralTests/Receipts/LocalOriginals/
-/ios/CasaCentralTests/LocalUSReceipts/
-
-# Original product label images are optional inputs for local Vision tests.
-/ios/CasaCentralTests/ProductLabels/LocalOriginals/
+# Optional source documents for local Vision tests
+LocalOriginals/
+LocalUSReceipts/
